@@ -15,3 +15,6 @@ android/android/app/build/
 android/android/.gradle/
 bridge/node_modules/
 bridge/.env
+bridge/bridge.log
+bridge/run-bridge.cmd
+bridge/run-bridge-hidden.vbs
