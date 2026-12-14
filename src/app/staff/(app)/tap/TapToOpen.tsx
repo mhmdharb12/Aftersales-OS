@@ -10,13 +10,15 @@ export function TapToOpen() {
   const router = useRouter();
   const [msg, setMsg] = useState("Hold the tag near the phone or the reader…");
   // Decided after mount so server and client HTML match (the server can't see the phone's NFC).
+  const [lastScan, setLastScan] = useState("");
   const mode = useSyncExternalStore(
     noopSubscribe,
-    () => (hasNativeNfc() ? "Phone NFC" : "USB reader / keyboard"),
+    () => (hasNativeNfc() ? "Phone NFC and USB reader" : "USB reader"),
     () => "",
   );
   useEffect(() => {
-    return onTag(async (uid) => {
+    return onTag(async (uid, scan) => {
+      setLastScan(`${scan.source === "nfc" ? "Phone NFC" : "USB reader"} sent: ${scan.raw}`);
       setMsg(`Tag ${uid}…`);
       try {
         const r = await resolveTag(uid);
@@ -29,8 +31,11 @@ export function TapToOpen() {
   }, [router]);
   return (
     <div className="rounded-card bg-surface p-8 text-center">
+      {/* Keeps keyboard focus inside the page so a USB reader's keystrokes arrive (no on-screen keyboard). */}
+      <input aria-hidden tabIndex={-1} inputMode="none" readOnly autoFocus className="sr-only" />
       <p className="text-lg">{msg}</p>
       <p className="mt-2 text-xs text-muted">{mode}</p>
+      {lastScan && <p className="mt-1 font-mono text-xs text-muted">{lastScan}</p>}
     </div>
   );
 }

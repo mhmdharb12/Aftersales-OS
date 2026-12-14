@@ -22,24 +22,45 @@ function nativeNfc(): CapNfc | null {
 
 export const hasNativeNfc = () => nativeNfc() !== null;
 
-export function onTag(cb: (uid: string) => void): Unsub {
+export interface TagScan {
+  uid: string;
+  source: "nfc" | "reader";
+  /** What the device actually sent, before normalising (for checking reader formats). */
+  raw: string;
+}
+
+/**
+ * Listens to every tag source at once: phone NFC (in the Android app) AND a USB reader typing like a keyboard.
+ * A tablet running the APK can have both, so both are always on. The same tag read twice within 1.5 s is reported once.
+ */
+export function onTag(cb: (uid: string, scan: TagScan) => void): Unsub {
+  let last = { uid: "", at: 0 };
+  const emit = (scan: TagScan) => {
+    const now = Date.now();
+    if (scan.uid === last.uid && now - last.at < 1500) return;
+    last = { uid: scan.uid, at: now };
+    cb(scan.uid, scan);
+  };
+  const unsubs: Unsub[] = [keyboardTagListener(emit)];
   const nfc = nativeNfc();
   if (nfc) {
     try {
-      return nativeTagListener(nfc, cb);
+      unsubs.push(nativeTagListener(nfc, emit));
     } catch (e) {
-      console.warn("Native NFC unavailable, falling back to reader/keyboard", e);
+      console.warn("Native NFC unavailable; USB reader still active", e);
     }
   }
-  return keyboardTagListener(cb);
+  return () => unsubs.forEach((u) => u());
 }
 
-function nativeTagListener(nfc: CapNfc, cb: (uid: string) => void): Unsub {
+function nativeTagListener(nfc: CapNfc, cb: (scan: TagScan) => void): Unsub {
   let handle: { remove(): void } | undefined;
   // The native bridge's addListener returns a handle directly; @capacitor/core returns a Promise. Accept both.
   const h = nfc.addListener("nfcEvent", (ev) => {
     const bytes = ev?.tag?.id ?? [];
-    if (bytes.length) cb(normaliseUid(bytes.map((b) => (b & 0xff).toString(16).padStart(2, "0")).join("")));
+    if (!bytes.length) return;
+    const raw = bytes.map((b) => (b & 0xff).toString(16).padStart(2, "0")).join("");
+    cb({ uid: normaliseUid(raw), source: "nfc", raw });
   });
   Promise.resolve(h)
     .then((x) => (handle = x))
@@ -57,25 +78,61 @@ function nativeTagListener(nfc: CapNfc, cb: (uid: string) => void): Unsub {
   };
 }
 
-// Keyboard-wedge reader: fast burst of hex chars ending with Enter.
-function keyboardTagListener(cb: (uid: string) => void): Unsub {
+// Keyboard-wedge reader (USB-C RFID reader on tablets): it "types" the tag number very fast.
+// Readers differ: some end with Enter, some with Tab, some with nothing; some send hex, some decimal.
+// A scan = a fast burst of 6+ hex characters, ended by Enter/Tab or by a short pause.
+const MAX_GAP_MS = 150; // people type slower than this between keys; readers are much faster
+const IDLE_END_MS = 250; // no terminator: treat a pause after a burst as the end of the scan
+const MIN_LEN = 6;
+
+function keyFromEvent(e: KeyboardEvent): string | null {
+  if (e.key && e.key.length === 1) return e.key;
+  // Some Android keyboards/readers report key "Unidentified": fall back to the key code.
+  const c = e.keyCode || e.which;
+  if (c >= 48 && c <= 57) return String.fromCharCode(c);
+  if (c >= 96 && c <= 105) return String(c - 96); // numpad digits
+  if (c >= 65 && c <= 70) return String.fromCharCode(c); // A–F
+  return null;
+}
+
+function keyboardTagListener(cb: (scan: TagScan) => void): Unsub {
   let buf = "";
   let lastAt = 0;
+  let idle: ReturnType<typeof setTimeout> | undefined;
+
+  const flush = () => {
+    clearTimeout(idle);
+    const raw = buf;
+    buf = "";
+    const uid = normaliseUid(raw);
+    if (uid.length >= MIN_LEN) cb({ uid, source: "reader", raw });
+  };
+
   const onKey = (e: KeyboardEvent) => {
     const now = performance.now();
-    if (now - lastAt > 80) buf = "";
+    const gap = now - lastAt;
     lastAt = now;
-    if (e.key === "Enter") {
-      const uid = normaliseUid(buf);
-      buf = "";
-      if (uid.length >= 8) {
+    if (gap > MAX_GAP_MS) buf = "";
+
+    if (e.key === "Enter" || e.key === "Tab" || e.keyCode === 13 || e.keyCode === 9) {
+      if (normaliseUid(buf).length >= MIN_LEN) {
         e.preventDefault();
-        cb(uid);
+        flush();
       }
       return;
     }
-    if (/^[0-9a-fA-F:]$/.test(e.key)) buf += e.key;
+    const ch = keyFromEvent(e);
+    if (ch && /^[0-9a-fA-F:\-]$/.test(ch)) {
+      buf += ch;
+      clearTimeout(idle);
+      idle = setTimeout(flush, IDLE_END_MS);
+    } else if (ch) {
+      buf = "";
+    }
   };
   window.addEventListener("keydown", onKey, true);
-  return () => window.removeEventListener("keydown", onKey, true);
+  return () => {
+    clearTimeout(idle);
+    window.removeEventListener("keydown", onKey, true);
+  };
 }
