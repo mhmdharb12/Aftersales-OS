@@ -9,6 +9,7 @@ const MAX = 15 * 1024 * 1024;
 export async function POST(req: Request) {
   const staff = await getStaff();
   if (!staff) return new Response("unauthorized", { status: 401 });
+  if (!env().FILES) return Response.json({ error: "File storage (R2) is not enabled yet" }, { status: 503 });
   const form = await req.formData();
   const file = form.get("file");
   const kind = String(form.get("kind") ?? "photo") as (typeof KINDS)[number];
