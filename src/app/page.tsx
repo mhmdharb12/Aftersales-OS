@@ -3,7 +3,7 @@ import Link from "next/link";
 // Demo index: every entry point in one place for testers. Replace with a real landing later.
 const groups = {
   Client: [["/book", "Book a visit"], ["/kiosk", "Walk-in kiosk"], ["/verify", "Verify phone (OTP)"]],
-  Staff: [["/staff/login", "Staff sign in"], ["/staff/tap", "Tap a tag"]],
+  Staff: [["/staff/login", "Staff sign in"], ["/staff/tap", "Tap a tag"], ["/download/staff-app.apk", "Download the Android staff app"]],
   Displays: [["/display/queue", "Queue display"]],
   System: [["/api/health", "Health check"]],
 };

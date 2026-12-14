@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["android/**"]
+    paths: ["android/**", ".github/workflows/android.yml"]
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -25,3 +25,13 @@ jobs:
         with:
           name: aftersales-staff-debug-apk
           path: android/android/app/build/outputs/apk/debug/app-debug.apk
+      # Publish to R2 so phones can download it straight from the app: <site>/download/staff-app.apk
+      - name: Publish APK for phone download
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: false
+        run: >
+          npx --yes wrangler@4 r2 object put aftersales-os-files/public/jashanmal-staff-app.apk --remote
+          --file android/app/build/outputs/apk/debug/app-debug.apk
+          --content-type application/vnd.android.package-archive
