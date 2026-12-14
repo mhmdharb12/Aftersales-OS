@@ -31,7 +31,9 @@
     "APP_NAME": "Aftersales OS",
     "DEFAULT_TENANT": "jashanmal",
     "MESSAGING_CHANNEL": "beeper",
-    "DEMO_MODE": "true"
+    "DEMO_MODE": "true",
+    // Absolute base for links in WhatsApp messages (cron has no request host).
+    "APP_URL": "https://aftersales-os.mohamad-e32.workers.dev"
   }
   // Secrets (set with `npx wrangler secret put <NAME>`, locally in .dev.vars):
   //   AUTH_SECRET      signs staff + client session cookies
