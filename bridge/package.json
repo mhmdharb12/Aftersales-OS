@@ -1,0 +1,9 @@
+{
+  "name": "aftersales-beeper-bridge",
+  "private": true,
+  "type": "module",
+  "description": "Runs on the always-on office computer next to Beeper Desktop. Sends the app's WhatsApp outbox through Beeper and pushes client replies back.",
+  "scripts": { "start": "node --env-file=.env index.mjs" },
+  "engines": { "node": ">=20.6" },
+  "dependencies": { "@beeper/desktop-api": "^6.0.0" }
+}

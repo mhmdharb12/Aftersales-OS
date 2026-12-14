@@ -1,0 +1,47 @@
+name: Deploy to Cloudflare
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Re-seed catalogue, staff and templates"
+        type: boolean
+        default: false
+      reset_demo:
+        description: "Clear all demo jobs, clients and bookings (keeps catalogue)"
+        type: boolean
+        default: false
+concurrency: deploy-production
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NEXT_TELEMETRY_DISABLED: 1
+      WRANGLER_SEND_METRICS: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Create D1 database and R2 bucket if missing
+        run: node scripts/cf-provision.mjs
+      - name: Apply database migrations
+        run: npx wrangler d1 migrations apply DB --remote
+      - name: Seed
+        # Seed is idempotent (catalogue, staff, templates, SLA rules); it never touches jobs unless reset_demo.
+        if: ${{ github.event_name == 'push' || inputs.seed || inputs.reset_demo }}
+        run: npm run ${{ inputs.reset_demo && 'db:demo-reset:remote' || 'db:seed:remote' }}
+      - name: Build and deploy
+        run: npm run deploy
+      - name: Push Worker secrets
+        env:
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          BRIDGE_TOKEN: ${{ secrets.BRIDGE_TOKEN }}
+        run: |
+          node -e 'console.log(JSON.stringify({AUTH_SECRET:process.env.AUTH_SECRET,BRIDGE_TOKEN:process.env.BRIDGE_TOKEN}))' > secrets.json
+          npx wrangler secret bulk secrets.json
+          rm secrets.json

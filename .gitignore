@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.open-next/
+.wrangler/
+.dev.vars
+.env*
+!.env.example
+.seed.sql
+cloudflare-env.d.ts.bak
+*.tsbuildinfo
+next-env.d.ts
+out/
+android/node_modules/
+android/android/app/build/
+android/android/.gradle/
+bridge/node_modules/
+bridge/.env

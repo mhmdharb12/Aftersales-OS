@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "aftersales-os",
+  // Custom entry: wraps the OpenNext worker and adds the cron (SLA timers, reminders).
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "aftersales-os" }],
+  "observability": { "enabled": true },
+
+  // Database: Cloudflare D1 (SQLite). Create with `npx wrangler d1 create aftersales-os`
+  // and paste the returned id below.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "aftersales-os",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Photos, invoices, signatures, quote/receipt PDFs.
+  // Create with `npx wrangler r2 bucket create aftersales-os-files`.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "aftersales-os-files" }],
+
+  // SLA timers, reminders (M02, M10, M19) and delayed feedback (M23).
+  "triggers": { "crons": ["* * * * *"] },
+
+  "vars": {
+    "APP_NAME": "Aftersales OS",
+    "DEFAULT_TENANT": "jashanmal",
+    "MESSAGING_CHANNEL": "beeper",
+    "DEMO_MODE": "true"
+  }
+  // Secrets (set with `npx wrangler secret put <NAME>`, locally in .dev.vars):
+  //   AUTH_SECRET      signs staff + client session cookies
+  //   BRIDGE_TOKEN     shared secret for the Beeper bridge on the office computer
+}
