@@ -16,11 +16,12 @@ export async function mainBranch(tenantId: string) {
 }
 
 /** Finds the client by phone or creates them; updates the name if given. */
-export async function upsertClient(tenantId: string, phone: string, name?: string) {
+export async function upsertClient(tenantId: string, phone: string, name?: string, email?: string) {
   const d = db();
   let c = await d.query.clients.findFirst({ where: and(eq(clients.tenantId, tenantId), eq(clients.phone, phone)) });
-  if (!c) [c] = await d.insert(clients).values({ tenantId, phone, name: name || null, phoneVerifiedAt: new Date() }).returning();
-  else if (name && name !== c.name) [c] = await d.update(clients).set({ name }).where(eq(clients.id, c.id)).returning();
+  if (!c) [c] = await d.insert(clients).values({ tenantId, phone, name: name || null, email: email || null, phoneVerifiedAt: new Date() }).returning();
+  else if ((name && name !== c.name) || (email && email !== c.email))
+    [c] = await d.update(clients).set({ ...(name ? { name } : {}), ...(email ? { email } : {}) }).where(eq(clients.id, c.id)).returning();
   return c;
 }
 
@@ -87,7 +88,7 @@ export async function createSlotBooking(opts: {
   const base = await appUrl();
   const link = `${base}${paths.queue(b.publicToken)}`;
   await enqueueMessage({
-    tenantId: opts.tenantId, phone: opts.phone, clientId: opts.clientId, templateCode: "M01",
+    tenantId: opts.tenantId, phone: opts.phone, clientId: opts.clientId, templateCode: "M01", mediaKey: `card:${b.publicToken}`,
     vars: { name: opts.name.split(" ")[0], date: fmtDay(opts.slotStart), time: fmtTime(opts.slotStart), branch: br.name, token, link },
   });
   const map = br.mapUrl ?? link;
@@ -129,7 +130,8 @@ export async function arriveOrWalkIn(opts: { tenantId: string; clientId: string;
 
   const ahead = await peopleAhead(b.id);
   await enqueueMessage({
-    tenantId: opts.tenantId, phone: opts.phone, clientId: opts.clientId, templateCode: "M03",
+    // Nobody ahead: "go to the desk now" instead of "we'll message you". Both carry the token card image.
+    tenantId: opts.tenantId, phone: opts.phone, clientId: opts.clientId, templateCode: ahead === 0 ? "M03N" : "M03", mediaKey: `card:${b.publicToken}`,
     vars: { name: opts.name.split(" ")[0], token: b.token!, ahead: ahead, wait: ahead * MINUTES_PER_CLIENT, link: `${await appUrl()}${paths.queue(b.publicToken)}` },
   });
   return b;
@@ -169,7 +171,7 @@ export async function callToken(bookingId: string, staffId: string) {
   if (c)
     await enqueueMessage({
       tenantId: b.tenantId, phone: c.phone, clientId: c.id,
-      body: `It's your turn: token ${b.token}. Please come to the service desk and show your QR code.`,
+      body: `📣 **It's your turn: ${b.token}**\n\nPlease come to the service desk now and show your QR code.`,
     });
   return b;
 }

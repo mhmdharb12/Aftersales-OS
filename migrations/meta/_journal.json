@@ -29,6 +29,13 @@
       "when": 1797261061576,
       "tag": "0003_tag_uid_first_4_bytes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797264303733,
+      "tag": "0004_parts",
+      "breakpoints": true
     }
   ]
 }

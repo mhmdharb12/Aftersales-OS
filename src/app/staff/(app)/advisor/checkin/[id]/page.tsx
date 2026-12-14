@@ -19,7 +19,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     <CheckInForm
       brands={await catalogue(s.tenantId)}
       booking={booking ? { id: booking.id, token: booking.token, brandId: booking.brandId, productTypeId: booking.productTypeId, notes: booking.notes } : null}
-      client={client ? { id: client.id, name: client.name ?? "", phone: client.phone } : null}
+      client={client ? { id: client.id, name: client.name ?? "", phone: client.phone, email: client.email ?? "" } : null}
     />
   );
 }

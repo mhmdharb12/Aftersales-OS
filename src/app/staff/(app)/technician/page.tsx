@@ -9,6 +9,8 @@ import { NotificationList } from "@/components/staff/Notifications";
 export const metadata = { title: "Workshop" };
 
 const due = (j: BoardJob) => Math.min(...j.timers.map((t) => t.dueAt.getTime()), Number.MAX_SAFE_INTEGER);
+/** Quick fixes (client waiting on site) first, then by SLA. */
+const order = (a: BoardJob, b: BoardJob) => Number(!!b.quickFix) - Number(!!a.quickFix) || due(a) - due(b);
 
 /** Canvas T1: tap a tag, then my jobs sorted by SLA. Phone first; side by side on tablets. */
 export default async function Page() {
@@ -18,8 +20,9 @@ export default async function Page() {
   const groups = [
     { title: "In my hands", hint: "continue", list: all.filter((j) => ["inspecting", "repairing"].includes(j.status) && j.technicianId === s.userId) },
     { title: "Ready to repair", hint: "start repair", list: all.filter((j) => ["paid", "warranty_approved", "qa_failed", "awaiting_parts"].includes(j.status) && mine(j)) },
-    { title: "To inspect", hint: "inspect", list: all.filter((j) => ["checked_in", "triage"].includes(j.status) && j.triagePath !== "A" && !j.quickFix) },
-  ].map((g) => ({ ...g, list: g.list.sort((a, b) => due(a) - due(b)) }));
+    { title: "To inspect", hint: "inspect", list: all.filter((j) => ["checked_in", "triage", "on_hold"].includes(j.status)) },
+    { title: "With the line manager", hint: "waiting for decision", list: all.filter((j) => j.status === "inspected" && j.technicianId === s.userId) },
+  ].map((g) => ({ ...g, list: g.list.sort(order) }));
   const count = groups.reduce((n, g) => n + g.list.length, 0);
   const notes = await myNotifications(s.tenantId, s.userId, s.role, 6);
   return (
@@ -31,7 +34,7 @@ export default async function Page() {
         <div className="hidden md:block"><NotificationList items={notes} title="For you" /></div>
       </div>
       <section className="flex flex-col gap-3">
-        <div className="flex items-baseline justify-between"><h1 className="h3">My jobs · {count}</h1><span className="body-sm subtle">Sorted by SLA</span></div>
+        <div className="flex items-baseline justify-between"><h1 className="h3">My jobs · {count}</h1><span className="body-sm subtle">Client waiting first, then SLA</span></div>
         {groups.filter((g) => g.list.length).map((g) => (
           <div key={g.title} className="card card-flush">
             <div className="card-hd" style={{ padding: "10px 16px" }}><span className="eyebrow">{g.title}</span><span className="body-sm subtle">{g.list.length}</span></div>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { and, eq, inArray } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { escalations } from "@/lib/db/schema";
+import { claims, escalations } from "@/lib/db/schema";
 import { boardJobs, myNotifications, type BoardJob } from "@/lib/jobs/board";
 import { CLIENT_GROUPS } from "@/lib/domain/statuses";
 import { SlaTimer } from "@/components/ui";
@@ -20,11 +20,14 @@ export default async function Page() {
   const escs = all.length
     ? await db().query.escalations.findMany({ where: and(eq(escalations.state, "open"), inArray(escalations.jobId, all.map((j) => j.id))) })
     : [];
+  // Brand questions stay open after the job is collected (the claim comes after the repair).
+  const asking = await db().query.claims.findMany({ where: eq(claims.state, "needs_info") });
+  const withClosed = asking.length ? await boardJobs(s.tenantId, { includeClosed: true }) : [];
   const needs: { kind: string; tone?: "danger"; j: BoardJob; text: string }[] = [
-    ...all.filter((j) => (j.status === "inspecting" && j.findings) || j.status === "warranty_rejected").map((j) => ({ kind: j.status === "warranty_rejected" ? "Brand rejected: quote it" : "Decide: claim or quote", j, text: j.findings ?? "" })),
-    ...all.filter((j) => j.status === "brand_needs_info").map((j) => ({ kind: "Brand asked for info", j, text: "" })),
+    ...all.filter((j) => j.status === "inspected").map((j) => ({ kind: j.triagePath === "B" ? "Decide: covered or quote" : "Approve the quote", j, text: j.findings ?? "" })),
+    ...asking.flatMap((c) => withClosed.filter((j) => j.id === c.jobId).map((j) => ({ kind: "Brand asked about the claim", j, text: c.reason ?? "" }))),
     ...all.filter((j) => j.status === "repair_done" || j.status === "quality_check").map((j) => ({ kind: "Run QA", j, text: "Repair done · tap the tag to start" })),
-    ...all.filter((j) => escs.some((e) => e.jobId === j.id)).map((j) => ({ kind: "Escalation", tone: "danger" as const, j, text: escs.find((e) => e.jobId === j.id)?.note ?? "" })),
+    ...all.filter((j) => escs.some((e) => e.jobId === j.id)).map((j) => ({ kind: "Technician question", tone: "danger" as const, j, text: escs.find((e) => e.jobId === j.id)?.note ?? "" })),
   ];
   const notes = await myNotifications(s.tenantId, s.userId, "supervisor", 8);
   const lanes = CLIENT_GROUPS.filter((g) => !["booked", "collected"].includes(g.code));

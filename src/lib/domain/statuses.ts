@@ -32,9 +32,10 @@ export const STATUSES = [
   { n: 3, code: "checked_in", label: "Checked in", group: "received", setBy: ["advisor"], messages: ["M04"], clientVisible: true },
   { n: 4, code: "triage", label: "Triage", group: "received", setBy: ["advisor"], messages: [], clientVisible: false },
   { n: 5, code: "inspecting", label: "Inspecting", group: "inspecting", setBy: ["technician"], messages: ["M05"], clientVisible: true },
+  { n: 5.5, code: "inspected", label: "Inspection done", group: "inspecting", setBy: ["technician"], messages: ["M25"], clientVisible: true },
   { n: 6, code: "claim_sent", label: "Warranty claim sent", group: "inspecting", setBy: ["supervisor"], messages: ["M06"], clientVisible: true },
   { n: 7, code: "brand_needs_info", label: "Brand needs info", group: "inspecting", setBy: ["brand"], messages: [], clientVisible: false },
-  { n: 8, code: "warranty_approved", label: "Warranty approved", group: "repairing", setBy: ["brand"], messages: ["M07"], clientVisible: true },
+  { n: 8, code: "warranty_approved", label: "Covered by warranty", group: "repairing", setBy: ["brand"], messages: ["M07"], clientVisible: true },
   { n: 9, code: "warranty_rejected", label: "Warranty rejected", group: "approval_payment", setBy: ["brand"], messages: ["M08"], clientVisible: true },
   { n: 10, code: "quote_sent", label: "Quote sent", group: "approval_payment", setBy: ["supervisor"], messages: ["M09"], clientVisible: true },
   { n: 11, code: "quote_approved", label: "Quote approved, awaiting payment", group: "approval_payment", setBy: ["client"], messages: ["M11"], clientVisible: true },
@@ -71,7 +72,7 @@ export const clientGroupOf = (code: StatusCode): ClientGroup => byCode.get(code)
 /** Triage paths decided at the desk. */
 export const TRIAGE_PATHS = {
   A: "Covered quick fix (free, on the spot)",
-  B: "Warranty flow (brand decides)",
+  B: "Under warranty (line manager confirms cover; brand claim after the repair)",
   C: "Paid flow (quote, approve, pay, repair)",
 } as const;
 export type TriagePath = keyof typeof TRIAGE_PATHS;

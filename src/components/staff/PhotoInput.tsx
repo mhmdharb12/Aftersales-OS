@@ -40,13 +40,13 @@ export function PhotoInput({ value, onChange, kind = "photo", jobId, label = "Ad
   return (
     <div className="flex flex-wrap items-center gap-2">
       {value.map((k, i) => (
-        <button key={k.slice(-40) + i} type="button" className="thumb relative" style={{ width: 72, height: 72 }} title="Remove" onClick={() => onChange(value.filter((_, j) => j !== i))}>
+        <button key={k.slice(-40) + i} type="button" className="thumb relative" style={{ width: 64, height: 64 }} title="Remove" onClick={() => onChange(value.filter((_, j) => j !== i))}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={fileUrl(k)} alt="" style={{ width: 72, height: 72, objectFit: "cover" }} />
+          <img src={fileUrl(k)} alt="" style={{ width: 64, height: 64, objectFit: "cover" }} />
         </button>
       ))}
       {value.length < max && (
-        <button type="button" className="btn btn-secondary" style={{ height: 72 }} disabled={busy} onClick={() => ref.current?.click()}>
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => ref.current?.click()}>
           {busy ? "Uploading…" : `+ ${label}`}
         </button>
       )}

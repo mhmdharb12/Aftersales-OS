@@ -39,7 +39,7 @@ export async function issueOtp(opts: { tenantId: string; phone: string; purpose:
     jobId: opts.jobId,
     ...(opts.purpose === "collection"
       ? { templateCode: "M21", vars: { OTP: code } }
-      : { body: `Your verification code is ${code}. It expires in 5 minutes. Don't share it with anyone.` }),
+      : { body: `🔐 Your verification code is **${code}**\n\nIt expires in 5 minutes. Don't share it with anyone.` }),
   });
   return { ok: true as const };
 }

@@ -65,7 +65,7 @@ export function StaffNav({ sections, home, roleLabel, name, canTap, children }: 
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-4 md:px-6 md:py-5">{children}</main>
+      <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col px-4 py-4 md:px-6 md:py-5">{children}</main>
       <div className="fab-space md:hidden" />
 
       <div className="md:hidden">

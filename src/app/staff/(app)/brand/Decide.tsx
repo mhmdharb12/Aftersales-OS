@@ -4,7 +4,7 @@ import { Button, Field, Input } from "@/components/ui";
 import { useAct } from "@/components/staff/useAct";
 import { decide } from "./actions";
 
-/** Canvas B1: approve in one tap; rejecting needs a reason the client will see; or ask a question. */
+/** Canvas B1: the repair is already done; the brand approves reimbursement, rejects with a reason, or asks a question. */
 export function Decide({ claimId }: { claimId: string }) {
   const { act, pending, error } = useAct();
   const [reason, setReason] = useState("");
@@ -12,9 +12,9 @@ export function Decide({ claimId }: { claimId: string }) {
   const [asking, setAsking] = useState(false);
   return (
     <div className="flex flex-col gap-3">
-      <Button size="lg" block variant="success" disabled={pending} onClick={() => act(() => decide(claimId, "approve", ""))}>Approve · repair free</Button>
+      <Button size="lg" block variant="success" disabled={pending} onClick={() => act(() => decide(claimId, "approve", ""))}>Approve · reimburse the repair</Button>
       <hr className="divider" />
-      <Field label="Reject reason" hint="Shown to the client">
+      <Field label="Reject reason" hint="Shared with Jashanmal only. The client is not affected.">
         <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, e.g. impact damage, not a manufacturing defect" />
       </Field>
       <Button size="lg" block variant="danger" disabled={pending || !reason.trim()} onClick={() => act(() => decide(claimId, "reject", reason), () => setReason(""))}>Reject with reason</Button>

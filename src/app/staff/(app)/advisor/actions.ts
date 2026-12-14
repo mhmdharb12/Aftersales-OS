@@ -10,8 +10,9 @@ import { nextJobNumber, publicToken } from "@/lib/ids";
 import { saveDataUrl } from "@/lib/files";
 import { normalisePhone } from "@/lib/auth/otp";
 import { normaliseUid } from "@/lib/device/tag-uid";
-import { sendJobMessage, transitionJob } from "@/lib/jobs/transition";
+import { sendJobMessage } from "@/lib/jobs/transition";
 import { startTimer } from "@/lib/sla/timers";
+import { notify } from "@/lib/jobs/workflow";
 
 const ADVISOR = ["advisor", "supervisor", "store_manager", "admin"] as const;
 
@@ -60,6 +61,7 @@ export type CheckInInput = {
   clientId?: string;
   phone?: string;
   name: string;
+  email?: string;
   brandId: string;
   productTypeId?: string;
   model?: string;
@@ -72,35 +74,45 @@ export type CheckInInput = {
   photoKeys: string[];
   signature?: string | null;
   underWarranty: boolean;
-  faultCovered: boolean | null; // null = unsure, ask the brand
+  faultCovered: boolean | null; // null = unsure, the line manager decides after inspection
+  /** Quick fix: the client waits on site; the job jumps to the top of the technician's list. */
   quickFix: boolean;
   tagUid?: string;
 };
 
+/** Live tag check while the advisor is still on the last step: is this tag free? */
+export async function checkTag(raw: string): Promise<{ ok: true; uid: string } | { ok: false; uid: string; error: string }> {
+  const s = await requireStaff(ADVISOR);
+  const uid = normaliseUid(raw);
+  const busy = await tagInUse(s.tenantId, uid);
+  return busy ? { ok: false, uid, error: `This tag is already on ${busy}. Peel it off that item or use a blank tag.` } : { ok: true, uid };
+}
+
+async function tagInUse(_tenantId: string, uid: string) {
+  const d = db();
+  const t = await d.query.tags.findFirst({ where: eq(tags.uid, uid) });
+  if (t?.state !== "paired" || !t.jobId) return null;
+  const other = await d.query.jobs.findFirst({ where: eq(jobs.id, t.jobId) });
+  return other && !["collected", "cancelled"].includes(other.status) ? other.number : null;
+}
+
 /**
- * Check-in + triage in one step (scenes 4 and 5). Creates the device and job, sends M04, then:
- *  Path A (covered + quick): fixed at the desk, straight to Ready (M18).
- *  Path B (covered or unsure, not quick): tag paired, waits for the technician.
- *  Path C (not covered): tag paired for the workshop, or, if quick, quoted at the counter.
+ * Check-in (scenes 4 and 5). Creates the device and job, pairs the tag, sends M04. Every job,
+ * quick fix included, goes to the technician by tag:
+ *  Path B (under warranty, fault covered or unsure): the line manager confirms cover after inspection.
+ *  Path C (not under warranty, or fault not covered): quote → approve → pay → repair.
  */
 export async function checkIn(input: CheckInInput): Promise<{ ok: true; jobId: string; next: string } | { ok: false; error: string }> {
   const s = await requireStaff(ADVISOR);
   const d = db();
   const tenantId = s.tenantId;
 
-  const path: "A" | "B" | "C" =
-    !input.underWarranty || input.faultCovered === false ? "C" : input.faultCovered === true && input.quickFix ? "A" : "B";
-  const atCounter = path === "A" || (path === "C" && input.quickFix);
+  const path: "B" | "C" = input.underWarranty && input.faultCovered !== false ? "B" : "C";
   const uid = input.tagUid ? normaliseUid(input.tagUid) : null;
-  if (!atCounter && !uid) return { ok: false, error: "Tap a blank tag to pair it with this job." };
+  if (!uid) return { ok: false, error: "Tap a blank tag to pair it with this job." };
   if (!input.brandId) return { ok: false, error: "Choose the brand." };
-  if (uid) {
-    const t = await d.query.tags.findFirst({ where: eq(tags.uid, uid) });
-    if (t?.state === "paired" && t.jobId) {
-      const other = await d.query.jobs.findFirst({ where: eq(jobs.id, t.jobId) });
-      if (other && !["collected", "cancelled"].includes(other.status)) return { ok: false, error: `This tag is already on ${other.number}. Use a blank tag.` };
-    }
-  }
+  const busy = await tagInUse(tenantId, uid);
+  if (busy) return { ok: false, error: `This tag is already on ${busy}. Use a blank tag.` };
 
   const booking = input.bookingId ? await d.query.bookings.findFirst({ where: and(eq(bookings.id, input.bookingId), eq(bookings.tenantId, tenantId)) }) : undefined;
   let clientId = booking?.clientId ?? input.clientId;
@@ -108,10 +120,10 @@ export async function checkIn(input: CheckInInput): Promise<{ ok: true; jobId: s
     if (!input.phone) return { ok: false, error: "Client phone is missing." };
     const phone = normalisePhone(input.phone);
     if (!phone) return { ok: false, error: "Enter a valid client mobile number." };
-    clientId = (await upsertClient(tenantId, phone, input.name)).id;
-  } else if (input.name) {
+    clientId = (await upsertClient(tenantId, phone, input.name, input.email?.trim())).id;
+  } else if (input.name || input.email) {
     const c = await d.query.clients.findFirst({ where: (c, { eq }) => eq(c.id, clientId!) });
-    if (c) await upsertClient(tenantId, c.phone, input.name);
+    if (c) await upsertClient(tenantId, c.phone, input.name, input.email?.trim());
   }
   const branchId = booking?.branchId ?? s.branchId ?? (await d.query.branches.findFirst())!.id;
 
@@ -138,17 +150,17 @@ export async function checkIn(input: CheckInInput): Promise<{ ok: true; jobId: s
   const sig = input.signature ? await saveDataUrl(input.signature, { kind: "signature", jobId: job.id, by: s.userId }) : null;
   if (sig) await d.update(jobs).set({ checkInSignatureKey: sig }).where(eq(jobs.id, job.id));
 
-  const coverage = input.faultCovered === null ? "coverage unclear, ask brand" : input.faultCovered ? "covered" : "not covered";
+  const coverage = !input.underWarranty ? "" : input.faultCovered === null ? ", cover unclear (line manager decides)" : input.faultCovered ? ", fault looks covered" : ", fault not covered";
   await d.batch([
     d.insert(jobEvents).values({ jobId: job.id, type: "status", toStatus: "checked_in", actorType: "staff", actorId: s.userId, note: input.problem, clientVisible: true, fileKeys: [...input.photoKeys, ...input.invoiceKeys] }),
     d.insert(jobEvents).values({
       jobId: job.id, type: "note", actorType: "staff", actorId: s.userId,
-      note: `Triage: ${input.underWarranty ? "under warranty" : "not under warranty"}, ${coverage}, ${input.quickFix ? "quick fix" : "needs workshop"} → Path ${path}`,
+      note: `Triage: ${input.underWarranty ? "under warranty" : "not under warranty"}${coverage}${input.quickFix ? ", quick fix (client waiting on site)" : ""} → Path ${path}`,
     }),
     ...(booking ? [d.update(bookings).set({ state: "done" }).where(eq(bookings.id, booking.id))] : []),
   ]);
 
-  if (uid) {
+  {
     await d
       .insert(tags)
       .values({ uid, tenantId, jobId: job.id, pairedAt: new Date(), pairedBy: s.userId, state: "paired" })
@@ -158,18 +170,8 @@ export async function checkIn(input: CheckInInput): Promise<{ ok: true; jobId: s
 
   await sendJobMessage(job.id, "M04");
 
-  if (path === "A") {
-    await transitionJob({ jobId: job.id, to: "repairing", actor: { type: "staff", id: s.userId }, note: "Quick fix at the desk, free (warranty)", silent: true });
-    await transitionJob({ jobId: job.id, to: "ready", actor: { type: "staff", id: s.userId } });
-    await startTimer({ tenantId, waitingOn: "collection", jobId: job.id });
-    revalidatePath("/staff/advisor");
-    return { ok: true, jobId: job.id, next: `/staff/jobs/${job.id}` };
-  }
-  if (atCounter) {
-    revalidatePath("/staff/advisor");
-    return { ok: true, jobId: job.id, next: `/staff/advisor/counter/${job.id}` };
-  }
   await startTimer({ tenantId, waitingOn: "inspection_start", jobId: job.id });
+  await notify({ tenantId, role: "technician", jobId: job.id, kind: "new_job", title: `${number}${input.quickFix ? " · quick fix, client waiting" : ""}: new job to inspect` });
   revalidatePath("/staff/advisor");
   return { ok: true, jobId: job.id, next: `/staff/jobs/${job.id}` };
 }

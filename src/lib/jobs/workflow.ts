@@ -39,30 +39,38 @@ export async function startInspection(s: Staff, jobId: string) {
 
 export type Line = { kind: "part" | "labour" | "other"; description: string; qty: number; unitPrice: number };
 
-/** Findings (and optional proposed quote lines) go to the line manager for a decision (scene 6 → 7/9). */
+/**
+ * Technician sends findings, photos and the parts needed to the line manager. The job moves to
+ * "Inspection done" (M25); the line manager then decides: covered by warranty, or quote the client.
+ */
 export async function submitFindings(s: Staff, jobId: string, findings: string, photoKeys: string[], lines: Line[]) {
   const j = await job(jobId);
-  expect(j.status, ["inspecting", "warranty_rejected", "brand_needs_info"]);
+  expect(j.status, ["inspecting", "inspected"]);
   must(findings.trim(), "Write what you found.");
   await db().update(jobs).set({ findings: findings.trim(), findingsAt: new Date(), updatedAt: new Date() }).where(eq(jobs.id, jobId));
   await addJobEvent({ jobId, type: "note", actorType: "staff", actorId: s.userId, note: `Findings: ${findings.trim()}`, fileKeys: photoKeys });
   if (lines.length) await createQuote(s, jobId, lines, "pending_approval");
+  await transitionJob({ jobId, to: "inspected", actor: staffActor(s), silent: j.status === "inspected" });
   await startTimer({ tenantId: s.tenantId, waitingOn: "supervisor_decision", jobId });
-  await notify({ tenantId: s.tenantId, role: "supervisor", jobId, kind: "decision", title: `${j.number}: findings ready for your decision` });
+  await notify({ tenantId: s.tenantId, role: "supervisor", jobId, kind: "decision", title: `${j.number}: inspection done, needs your decision` });
 }
 
-export async function escalate(s: Staff, jobId: string, reason: "needs_approval" | "needs_part" | "unsure_diagnosis" | "other", note: string) {
+/** Technician asks the line manager a question about a job (replaces the old escalation reasons). */
+export async function askManager(s: Staff, jobId: string, question: string) {
   const j = await job(jobId);
-  await db().insert(escalations).values({ jobId, raisedBy: s.userId, reason, note });
-  await addJobEvent({ jobId, type: "escalation", actorType: "staff", actorId: s.userId, note: `Escalated (${reason.replace(/_/g, " ")}): ${note}` });
-  await notify({ tenantId: s.tenantId, role: "supervisor", jobId, kind: "escalation", title: `${j.number} escalated: ${reason.replace(/_/g, " ")}`, body: note });
+  must(question.trim(), "Write your question.");
+  await db().insert(escalations).values({ jobId, raisedBy: s.userId, reason: "other", note: question.trim() });
+  await addJobEvent({ jobId, type: "escalation", actorType: "staff", actorId: s.userId, note: `Asked the line manager: ${question.trim()}` });
+  await notify({ tenantId: s.tenantId, role: "supervisor", jobId, kind: "escalation", title: `${j.number}: technician has a question`, body: question.trim() });
 }
 
 export async function resolveEscalation(s: Staff, escalationId: string, note: string) {
   const e = await db().query.escalations.findFirst({ where: eq(escalations.id, escalationId) });
   must(e, "Escalation not found");
   await db().update(escalations).set({ state: "resolved", resolvedBy: s.userId, resolvedAt: new Date(), note: e.note ? `${e.note}\n→ ${note}` : note }).where(eq(escalations.id, e.id));
-  await addJobEvent({ jobId: e.jobId, type: "escalation", actorType: "staff", actorId: s.userId, note: `Escalation answered: ${note}` });
+  await addJobEvent({ jobId: e.jobId, type: "escalation", actorType: "staff", actorId: s.userId, note: `Line manager answered: ${note}` });
+  const j = await job(e.jobId);
+  await notify({ tenantId: j.tenantId, userId: e.raisedBy ?? undefined, jobId: j.id, kind: "answer", title: `${j.number}: line manager answered`, body: note });
 }
 
 export async function awaitingParts(s: Staff, jobId: string, part: string, date: string) {
@@ -88,31 +96,48 @@ export async function repairDone(s: Staff, jobId: string, note: string, photoKey
 
 // ─── Line manager ────────────────────────────────────────────────────────────
 
-/** Warranty claim to the brand principal (scene 7). */
-export async function sendClaim(s: Staff, jobId: string, note: string) {
+/**
+ * After inspection: the line manager confirms the fault is covered by warranty. The repair is free
+ * and starts right away (M07); the brand claim is filed automatically after QA, so the job never
+ * waits for the brand.
+ */
+export async function coverByWarranty(s: Staff, jobId: string, lines: Line[], note: string) {
   const j = await job(jobId);
-  expect(j.status, ["inspecting", "checked_in", "triage"]);
-  const d = db();
-  const device = j.deviceId ? await d.query.devices.findFirst({ where: (x, { eq }) => eq(x.id, j.deviceId!) }) : null;
-  must(device, "The job has no device record.");
-  const brand = await d.query.brands.findFirst({ where: (b, { eq }) => eq(b.id, device.brandId) });
-  const [claim] = await d.insert(claims).values({ jobId, brandId: device.brandId, sentBy: s.userId, findings: [j.findings, note].filter(Boolean).join("\n\n") }).returning();
-  const t = await startTimer({ tenantId: s.tenantId, waitingOn: "brand_decision", jobId, claimId: claim.id });
-  await d.update(claims).set({ slaDueAt: t.dueAt }).where(eq(claims.id, claim.id));
+  expect(j.status, ["inspected", "checked_in", "triage"]);
+  // The parts list (as the line manager priced it) is kept for the brand claim; the client pays nothing.
+  if (lines.some((l) => l.description.trim())) {
+    const q = await createQuote(s, jobId, lines, "draft");
+    await db().update(quotes).set({ approvedBy: s.userId }).where(eq(quotes.id, q.id));
+  }
   await stopTimers({ jobId, waitingOn: "supervisor_decision" });
-  await transitionJob({ jobId, to: "claim_sent", actor: staffActor(s), note, vars: { sla: Math.max(1, Math.round((brand?.claimSlaHours ?? 16) / 8)) }, set: { supervisorId: s.userId } });
-  await notify({ tenantId: s.tenantId, role: "brand", jobId, kind: "claim", title: `New warranty claim ${j.number}` });
+  await transitionJob({ jobId, to: "warranty_approved", actor: staffActor(s), note: note || "Covered by warranty", set: { supervisorId: s.userId, faultCovered: true, underWarranty: true } });
+  if (j.technicianId) await notify({ tenantId: s.tenantId, userId: j.technicianId, jobId, kind: "go", title: `${j.number}: covered by warranty, start the repair` });
 }
 
+/** Files the warranty claim with the brand once a covered repair passes QA. Never blocks the job. */
+async function fileClaim(s: Staff, j: Awaited<ReturnType<typeof job>>) {
+  const d = db();
+  const device = j.deviceId ? await d.query.devices.findFirst({ where: (x, { eq }) => eq(x.id, j.deviceId!) }) : null;
+  if (!device) return;
+  const parts = await latestQuote(j.id);
+  const ls = parts ? await quoteLinesOf(parts.id) : [];
+  const partsText = ls.length ? `Parts and labour: ${ls.map((l) => `${l.description} (${money(l.qty * l.unitPrice)} AED)`).join(", ")}` : "";
+  const [claim] = await d.insert(claims).values({ jobId: j.id, brandId: device.brandId, sentBy: s.userId, findings: [j.findings, partsText].filter(Boolean).join("\n\n") }).returning();
+  const t = await startTimer({ tenantId: s.tenantId, waitingOn: "brand_decision", jobId: j.id, claimId: claim.id });
+  await d.update(claims).set({ slaDueAt: t.dueAt }).where(eq(claims.id, claim.id));
+  await addJobEvent({ jobId: j.id, type: "system", actorType: "system", note: "Warranty claim sent to the brand for reimbursement" });
+  await notify({ tenantId: s.tenantId, role: "brand", jobId: j.id, kind: "claim", title: `New warranty claim ${j.number}` });
+}
+
+/** Line manager answers the brand's question on a claim. Claim level only: the job carries on. */
 export async function replyToBrand(s: Staff, jobId: string, note: string) {
-  const j = await job(jobId);
-  expect(j.status, ["brand_needs_info"]);
   const claim = await latestClaim(jobId);
-  must(claim, "No claim on this job.");
+  must(claim && claim.state === "needs_info", "The brand isn't waiting for an answer on this job.");
+  must(note.trim(), "Write your answer.");
   await db().update(claims).set({ state: "sent", findings: `${claim.findings ?? ""}\n\nMore info: ${note}` }).where(eq(claims.id, claim.id));
   await stopTimers({ jobId, waitingOn: "brand_info_request" });
   await startTimer({ tenantId: s.tenantId, waitingOn: "brand_decision", jobId, claimId: claim.id });
-  await transitionJob({ jobId, to: "claim_sent", actor: staffActor(s), note: `Info sent to brand: ${note}`, silent: true });
+  await addJobEvent({ jobId, type: "system", actorType: "staff", actorId: s.userId, note: `Info sent to the brand: ${note}` });
 }
 
 export const latestClaim = (jobId: string) => db().query.claims.findFirst({ where: eq(claims.jobId, jobId), orderBy: desc(claims.createdAt) });
@@ -137,12 +162,12 @@ export const money = (n: number) => n.toLocaleString("en-US", { maximumFractionD
 /** Line manager approves the quote and it goes to the client (scene 9, M09). */
 export async function approveAndSendQuote(s: Staff, jobId: string, lines: Line[], note?: string) {
   const j = await job(jobId);
-  expect(j.status, ["inspecting", "warranty_rejected", "checked_in", "triage", "quote_sent"]);
+  expect(j.status, ["inspected", "inspecting", "checked_in", "triage", "quote_sent"]);
   const q = await createQuote(s, jobId, lines);
   const ls = await quoteLinesOf(q.id);
   await db().update(quotes).set({ state: "sent", approvedBy: s.userId, sentAt: new Date() }).where(eq(quotes.id, q.id));
   await stopTimers({ jobId, waitingOn: "supervisor_decision" });
-  await transitionJob({ jobId, to: "quote_sent", actor: staffActor(s), note, vars: { total: money(total(ls)) }, set: { supervisorId: s.userId } });
+  await transitionJob({ jobId, to: "quote_sent", actor: staffActor(s), note, vars: { total: money(total(ls)) }, set: { supervisorId: s.userId, ...(j.underWarranty ? { faultCovered: false } : {}) } });
   await startTimer({ tenantId: s.tenantId, waitingOn: "client_quote_approval", jobId });
 }
 
@@ -153,6 +178,8 @@ export async function qaPass(s: Staff, jobId: string, checklist: string[]) {
   await transitionJob({ jobId, to: "quality_check", actor: staffActor(s), note: `QA passed: ${checklist.join(", ")}` });
   await transitionJob({ jobId, to: "ready", actor: { type: "system" } });
   await startTimer({ tenantId: s.tenantId, waitingOn: "collection", jobId });
+  // Covered repair: claim the cost back from the brand now. The client is never waiting on this.
+  if (j.faultCovered && !(await latestClaim(jobId))) await fileClaim(s, j);
 }
 
 export async function qaFail(s: Staff, jobId: string, note: string) {
@@ -180,24 +207,23 @@ export async function brandDecision(s: Staff & { brandId: string | null }, claim
   must(claim, "Claim not found");
   must(!s.brandId || s.brandId === claim.brandId, "This claim belongs to another brand.");
   must(claim.state === "sent", "This claim was already answered.");
-  const actor: Actor = { type: "brand", id: s.userId };
   await stopTimers({ jobId: claim.jobId, waitingOn: "brand_decision" });
+  // Claim level only: the repair is already done, so the client and the job are not affected.
   if (decision === "approve") {
     await d.update(claims).set({ state: "approved", decidedBy: s.userId, decidedAt: new Date(), reason: text || null }).where(eq(claims.id, claim.id));
-    await transitionJob({ jobId: claim.jobId, to: "warranty_approved", actor, note: text || "Approved" });
   } else if (decision === "reject") {
-    must(text.trim(), "Give the reason; the client sees it.");
+    must(text.trim(), "Give the reason.");
     await d.update(claims).set({ state: "rejected", decidedBy: s.userId, decidedAt: new Date(), reason: text }).where(eq(claims.id, claim.id));
-    await transitionJob({ jobId: claim.jobId, to: "warranty_rejected", actor, note: text, vars: { reason: text } });
-    await startTimer({ tenantId: s.tenantId, waitingOn: "supervisor_decision", jobId: claim.jobId });
   } else {
     must(text.trim(), "Write your question.");
     await d.update(claims).set({ state: "needs_info", reason: text }).where(eq(claims.id, claim.id));
-    await transitionJob({ jobId: claim.jobId, to: "brand_needs_info", actor, note: text });
     await startTimer({ tenantId: s.tenantId, waitingOn: "brand_info_request", jobId: claim.jobId });
   }
   const j = await job(claim.jobId);
-  await notify({ tenantId: s.tenantId, role: "supervisor", jobId: j.id, kind: "brand_decision", title: `${j.number}: brand ${decision === "approve" ? "approved" : decision === "reject" ? "rejected" : "asked for info"}`, body: text });
+  const verb = decision === "approve" ? "approved the claim" : decision === "reject" ? "rejected the claim" : "asked for more info";
+  await addJobEvent({ jobId: j.id, type: "system", actorType: "brand", actorId: s.userId, note: `Brand ${verb}${text ? `: ${text}` : ""}` });
+  await notify({ tenantId: s.tenantId, role: "supervisor", jobId: j.id, kind: "brand_decision", title: `${j.number}: brand ${verb}`, body: text });
+  if (decision === "reject") await notify({ tenantId: s.tenantId, role: "store_manager", jobId: j.id, kind: "brand_decision", title: `${j.number}: warranty claim rejected (cost stays with Jashanmal)`, body: text });
 }
 
 // ─── Client ──────────────────────────────────────────────────────────────────
@@ -242,27 +268,6 @@ export async function recordPayment(jobId: string, method: "link" | "counter", a
   await transitionJob({ jobId, to: "paid", actor, note: `${money(q.approvedTotal)} AED paid ${method === "link" ? "online" : "at the counter"}`, vars: { total: money(q.approvedTotal) } });
   if (j.technicianId) await notify({ tenantId: j.tenantId, userId: j.technicianId, jobId, kind: "paid", title: `${j.number} paid: start the repair` });
   else await notify({ tenantId: j.tenantId, role: "technician", jobId, kind: "paid", title: `${j.number} paid: ready to repair` });
-}
-
-/** Paid quick fix at the counter: quote, client signs on the tablet, pays, fixed on the spot. */
-export async function counterQuickFix(s: Staff, jobId: string, lines: Line[], signatureKey: string) {
-  const j = await job(jobId);
-  expect(j.status, ["checked_in", "triage"]);
-  const q = await createQuote(s, jobId, lines);
-  const ls = await quoteLinesOf(q.id);
-  const sum = total(ls);
-  const d = db();
-  await d.batch([
-    d.update(quoteLines).set({ accepted: true }).where(eq(quoteLines.quoteId, q.id)),
-    d.update(quotes).set({ state: "approved", approvedBy: s.userId, sentAt: new Date(), respondedAt: new Date(), signatureKey, approvedTotal: sum }).where(eq(quotes.id, q.id)),
-  ]);
-  const actor = staffActor(s);
-  await transitionJob({ jobId, to: "quote_sent", actor, note: "Quoted at the counter", silent: true });
-  await transitionJob({ jobId, to: "quote_approved", actor: { type: "client", id: j.clientId }, note: `Approved and signed at the counter (${money(sum)} AED)`, silent: true });
-  await recordPayment(jobId, "counter", actor);
-  await transitionJob({ jobId, to: "repairing", actor, note: "Quick fix at the counter", silent: true });
-  await transitionJob({ jobId, to: "ready", actor });
-  await startTimer({ tenantId: s.tenantId, waitingOn: "collection", jobId });
 }
 
 // ─── Collection ──────────────────────────────────────────────────────────────
