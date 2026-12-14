@@ -10,6 +10,7 @@ import { ButtonLink, Card, ChatBubble, GroupProgress, SlaTimer, StatusPill } fro
 import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { maskPhone } from "@/lib/auth/otp";
 import { Composer } from "./Composer";
+import { maskCodes } from "@/lib/messaging/mask";
 
 export const metadata = { title: "Shared inbox" };
 
@@ -38,7 +39,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const job = client ? await d.query.jobs.findFirst({ where: eq(jobs.clientId, client.id), orderBy: desc(jobs.updatedAt) }) : undefined;
   const notes = job ? await d.query.jobEvents.findMany({ where: and(eq(jobEvents.jobId, job.id), eq(jobEvents.type, "note")), orderBy: asc(jobEvents.createdAt) }) : [];
   const stream = [
-    ...thread.map((m) => ({ at: m.createdAt, kind: m.direction === "in" ? ("in" as const) : ("out" as const), text: m.body, meta: `${fmtWhen(m.createdAt)}${m.templateCode ? ` · ${m.templateCode}` : ""}${m.direction === "out" ? ` · ${m.state}` : ""}` })),
+    ...thread.map((m) => ({ at: m.createdAt, kind: m.direction === "in" ? ("in" as const) : ("out" as const), text: maskCodes(m.body, m.templateCode), meta: `${fmtWhen(m.createdAt)}${m.templateCode ? ` · ${m.templateCode}` : ""}${m.direction === "out" ? ` · ${m.state}` : ""}` })),
     ...notes.map((n) => ({ at: n.createdAt, kind: "note" as const, text: n.note ?? "", meta: fmtWhen(n.createdAt) })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
@@ -54,7 +55,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
               <span className="avatar">{nameOf(c.phone).slice(0, 1)}</span>
               <div className="row-main">
                 <div className="font-semibold">{nameOf(c.phone)}</div>
-                <div className="body-sm subtle truncate">{c.last.body}</div>
+                <div className="body-sm subtle truncate">{maskCodes(c.last.body, c.last.templateCode)}</div>
               </div>
               {c.waiting && c.lastIn && <SlaTimer startedAt={c.lastIn.createdAt} dueAt={new Date(c.lastIn.createdAt.getTime() + replyMin * 60_000)} />}
             </Link>

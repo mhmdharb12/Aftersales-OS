@@ -42,10 +42,10 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
   const brand = brands.find((b) => b.id === brandId);
   const products = (brand?.products ?? []).filter((p) => (mode === "home" ? true : !p.homeVisit));
 
-  const submit = (withCode?: string) =>
+  const submit = (withCode?: string, phoneOverride?: string) =>
     start(async () => {
       setError(null);
-      const base = { phone: normPhone!, code: withCode, name, brandId: brandId || undefined, productTypeId: productTypeId || undefined, notes };
+      const base = { phone: phoneOverride ?? normPhone!, code: withCode, name, brandId: brandId || undefined, productTypeId: productTypeId || undefined, notes };
       const r =
         mode === "book" ? await bookSlot({ ...base, slotStart: slot! })
         : mode === "walkin" ? await joinQueue({ ...base, kiosk })
@@ -67,8 +67,8 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
       if (mode === "home" && (!brandId || !address.trim())) return setError("Please choose the brand and enter your address.");
       const r = await sendCode(phone, kiosk);
       if (!r.ok) return setError(r.error);
+      if (r.verified) return submit(undefined, r.phone);
       setNormPhone(r.phone);
-      if (r.verified) submit();
     });
 
   if (done) {

@@ -11,6 +11,7 @@ import { statusDef } from "@/lib/domain/statuses";
 import { Card, CardHeader, SlaTimer, StatusPill, WaMessage } from "@/components/ui";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { ActionPanel } from "./ActionPanel";
+import { maskCodes } from "@/lib/messaging/mask";
 
 const PATH_LABEL: Record<string, string> = { A: "Path A · quick fix", B: "Path B · warranty", C: "Path C · paid" };
 
@@ -133,7 +134,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             <div className="wa flex flex-col gap-2 p-3" style={{ maxHeight: 420, overflowY: "auto" }}>
               {msgs.map((m) => (
                 <WaMessage key={m.id} out={m.direction === "out"} time={`${fmtWhen(m.createdAt)} · ${m.direction === "in" ? "received" : m.state}`} code={m.templateCode ?? undefined}>
-                  {m.body}
+                  {maskCodes(m.body, m.templateCode)}
                 </WaMessage>
               ))}
               {msgs.length === 0 && <p className="body-sm muted p-2">No messages yet.</p>}
