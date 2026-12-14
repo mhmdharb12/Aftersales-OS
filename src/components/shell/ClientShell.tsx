@@ -1,11 +1,11 @@
-/** Mobile-first client page frame (opened from WhatsApp links). Placeholder visuals. */
+import { PhoneTopBar } from "@/components/ui/Shell";
+
+/** Mobile-first client page frame (opened from WhatsApp links). */
 export function ClientShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto min-h-dvh max-w-md bg-surface">
-      <header className="bg-primary px-4 py-4 text-primary-contrast">
-        <span className="font-semibold">Jashanmal Service Center</span>
-      </header>
-      <main className="p-4">{children}</main>
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col bg-surface">
+      <PhoneTopBar />
+      <main className="flex flex-1 flex-col gap-4 px-5 py-6">{children}</main>
     </div>
   );
 }

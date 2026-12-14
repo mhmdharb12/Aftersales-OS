@@ -1,21 +1,6 @@
 @import "tailwindcss";
 @import "../styles/tokens.css";
+@import "../styles/theme.css";
+@import "../styles/components.css";
 
-/* Map design tokens to Tailwind utilities (bg-surface, text-muted, border-border, ...). */
-@theme inline {
-  --color-bg: var(--color-bg);
-  --color-surface: var(--color-surface);
-  --color-text: var(--color-text);
-  --color-muted: var(--color-muted);
-  --color-border: var(--color-border);
-  --color-primary: var(--color-primary);
-  --color-primary-contrast: var(--color-primary-contrast);
-  --color-accent: var(--color-accent);
-  --color-success: var(--color-success);
-  --color-warning: var(--color-warning);
-  --color-danger: var(--color-danger);
-  --font-sans: var(--font-sans), var(--font-arabic), system-ui, sans-serif;
-  --radius-card: var(--radius);
-}
-
-html, body { background: var(--color-bg); color: var(--color-text); }
+html, body { background: var(--canvas); color: var(--ink); }

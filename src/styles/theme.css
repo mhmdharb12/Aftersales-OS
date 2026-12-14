@@ -1,0 +1,55 @@
+/*
+  Tailwind v4 theme mapping for Aftersales OS tokens.
+  Import order in src/app/globals.css:
+    @import "tailwindcss";
+    @import "../styles/tokens.css";
+    @import "../styles/theme.css";
+    @import "../styles/components.css";
+  `inline` keeps utilities pointing at the live CSS variables, so a tenant
+  (white-label) or dir="rtl" override changes every utility at runtime.
+*/
+@theme inline {
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-accent: var(--brand-accent);
+  --color-accent-soft: var(--brand-accent-soft);
+
+  /* Names used by the foundation scaffold (kept so existing pages keep working). */
+  --color-bg: var(--canvas);
+  --color-text: var(--ink);
+  --color-muted: var(--ink-3);
+  --color-border: var(--line);
+  --color-primary: var(--ink);
+  --color-primary-contrast: var(--on-inverse);
+  --radius-card: var(--radius-lg);
+
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+
+  --color-st-booked: var(--st-booked);         --color-st-booked-bg: var(--st-booked-bg);
+  --color-st-received: var(--st-received);     --color-st-received-bg: var(--st-received-bg);
+  --color-st-inspecting: var(--st-inspecting); --color-st-inspecting-bg: var(--st-inspecting-bg);
+  --color-st-approval: var(--st-approval);     --color-st-approval-bg: var(--st-approval-bg);
+  --color-st-repairing: var(--st-repairing);   --color-st-repairing-bg: var(--st-repairing-bg);
+  --color-st-ready: var(--st-ready);           --color-st-ready-bg: var(--st-ready-bg);
+  --color-st-collected: var(--st-collected);   --color-st-collected-bg: var(--st-collected-bg);
+
+  /* Distinct names avoid self-referencing variables. Radius and shadow tokens
+     already use Tailwind's own names (--radius-*, --shadow-*) in tokens.css, so
+     rounded-md / shadow-2 etc. resolve to our values without remapping. */
+  --font-ui: var(--font-body);
+  --font-brand: var(--font-display);
+  --font-code: var(--font-mono);
+}
