@@ -1,21 +1,26 @@
 /**
- * Canonical tag ID, shared by server and client: the UID bytes in the order the tag reports them,
- * as uppercase hex with no separators. This is what phone NFC gives (e.g. 05DC8785).
+ * Canonical tag ID, shared by server and client: the FIRST 4 UID BYTES in the order the tag reports
+ * them, as 8 uppercase hex characters (e.g. 05DC8785, 53231F13).
  *
- * USB RFID readers in keyboard mode often "type" the UID as a 10-digit decimal number of the
- * 4 UID bytes read little-endian: the same tag comes out as 2240273413 = 0x8587DC05, which is
- * 05 DC 87 85 reversed. We convert that form back so both devices give the same ID.
- * A real hex UID is never exactly 10 digits long (UIDs are 4, 7 or 10 bytes = 8, 14 or 20 hex chars),
- * so the 10-digit decimal form is unambiguous.
+ * Why 4 bytes: the devices disagree on longer UIDs. For the same 7-byte NTAG sticker:
+ *   - phone NFC reports all 7 bytes:                 53231F13630001
+ *   - the USB reader (keyboard mode) types 4 bytes
+ *     as little-endian decimal, zero-padded:         0320807763 = 0x131F2353 → 53 23 1F 13
+ *   - some readers/screens show the 4 bytes as hex:  53231F13
+ * The only part every device sees is the first 4 bytes, so that is the key. 4-byte cards
+ * (e.g. 05DC8785 / 2240273413) are unchanged. 4 bytes leave ~4 billion values; a collision
+ * among a branch's few hundred tags is practically impossible.
  */
 export function normaliseUid(raw: string): string {
   const trimmed = raw.trim();
-  if (/^\d{10}$/.test(trimmed)) {
+  // Reader decimal form: 9–10 digits (zero-padded or not) that fit in 4 bytes, little-endian.
+  // Never confused with hex: hex UIDs have an even length of 8, 14 or 20.
+  if (/^\d{9,10}$/.test(trimmed)) {
     const n = Number(trimmed);
     if (n <= 0xffffffff) {
-      const hex = n.toString(16).padStart(8, "0").toUpperCase();
-      return hex.match(/../g)!.reverse().join("");
+      return n.toString(16).padStart(8, "0").toUpperCase().match(/../g)!.reverse().join("");
     }
   }
-  return trimmed.replace(/[^0-9a-f]/gi, "").toUpperCase();
+  const hex = trimmed.replace(/[^0-9a-f]/gi, "").toUpperCase();
+  return hex.length > 8 ? hex.slice(0, 8) : hex;
 }
