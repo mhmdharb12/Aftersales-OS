@@ -11,3 +11,4 @@ export * from "./ScanPrompt";
 export * from "./Shell";
 export * from "./Chat";
 export * from "./Stat";
+export * from "./Icon";

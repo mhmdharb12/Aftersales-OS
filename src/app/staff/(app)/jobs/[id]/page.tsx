@@ -41,7 +41,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     : quote?.state === "sent" ? lines.map((l) => ({ kind: l.kind, description: l.description, qty: l.qty, unitPrice: l.unitPrice })) : [];
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <LiveRefresh />
       <Card className="flex flex-wrap items-center gap-4">
         <div className="flex-1" style={{ minWidth: 240 }}>
@@ -63,7 +63,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         ))}
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_440px]">
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_340px] lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-5">
         <section className="flex min-w-0 flex-col gap-4">
           <Card>
             <dl className="kv">
@@ -142,7 +142,14 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </Card>
         </section>
 
-        <section>
+        {/* Phones: what to do now comes first (canvas T2). Tablets: pinned on the right while the details scroll. */}
+        <section className="order-first md:sticky md:top-[calc(76px+var(--sa-top))] md:order-none">
+          {["collected", "cancelled"].includes(job.status) && (
+            <Card className="mb-4 flex flex-col gap-2">
+              <span className="eyebrow">Job closed</span>
+              <p className="body-sm muted">{job.status === "collected" ? "Handed back to the client with the collection code. Everything that happened is in the timeline." : "This job was cancelled."}</p>
+            </Card>
+          )}
           <ActionPanel
             jobId={job.id}
             number={job.number}

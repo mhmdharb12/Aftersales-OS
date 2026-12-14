@@ -21,7 +21,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const list = brandIds.length ? await d.query.claims.findMany({ where: inArray(claims.brandId, brandIds), orderBy: desc(claims.createdAt), limit: 100 }) : [];
   const timers = list.length ? await d.query.slaTimers.findMany({ where: and(inArray(slaTimers.claimId, list.map((c) => c.id))) }) : [];
   const ctxs = await Promise.all(list.map((c) => loadJob({ id: c.jobId })));
-  const selId = (await searchParams).claim ?? list.find((c) => c.state === "sent")?.id ?? list[0]?.id;
+  const sp = await searchParams;
+  const selId = sp.claim ?? list.find((c) => c.state === "sent")?.id ?? list[0]?.id;
   const sel = list.find((c) => c.id === selId);
   const selCtx = sel ? ctxs[list.indexOf(sel)] : null;
   const events = sel ? await d.query.jobEvents.findMany({ where: eq(jobEvents.jobId, sel.jobId), orderBy: desc(jobEvents.createdAt) }) : [];
@@ -30,11 +31,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const openTimer = (id: string) => timers.find((t) => t.claimId === id && !t.stoppedAt);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <LiveRefresh />
-      <h1 className="h2">Warranty claims · {brandName}</h1>
-      <div className="grid gap-5 lg:grid-cols-[380px_1fr]">
-        <Card flush>
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><h1 className="h3">Warranty claims · {brandName}</h1><span className="body-sm subtle">Only {brandName === "All brands" ? "your" : brandName} claims are visible</span></div>
+      <div className="grid items-start gap-4 md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)]">
+        <Card flush className={sp.claim ? "hidden md:block" : ""}>
           <CardHeader title={`Claims (${list.length})`} />
           <div className="list">
             {list.length === 0 && <p className="row body-sm muted">No claims yet.</p>}
@@ -53,12 +54,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           </div>
         </Card>
         {sel && selCtx ? (
-          <div className="flex flex-col gap-4">
+          <div className={`grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] ${sp.claim ? "" : "hidden md:grid"}`}>
             <Card>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="eyebrow">Claim · {selCtx.job.number}</span>
-                  <h2 className="h2">{selCtx.brand?.name} {selCtx.product?.name}{selCtx.device?.model ? ` · ${selCtx.device.model}` : ""}</h2>
+                  <h2 className="h3">{selCtx.brand?.name} {selCtx.product?.name}{selCtx.device?.model ? ` · ${selCtx.device.model}` : ""}</h2>
                 </div>
                 {openTimer(sel.id) && <SlaTimer startedAt={openTimer(sel.id)!.startedAt} dueAt={openTimer(sel.id)!.dueAt} />}
               </div>
@@ -82,7 +83,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
                 </div>
               )}
             </Card>
-            <Card>
+            <Card className="flex flex-col gap-3 lg:sticky lg:top-[calc(76px+var(--sa-top))]">
+              <span className="eyebrow">Your decision</span>
               {sel.state === "sent" ? <Decide claimId={sel.id} /> : <p className="body-sm muted">{sel.state === "needs_info" ? "Waiting for Jashanmal to answer your question." : `You ${sel.state} this claim ${sel.decidedAt ? fmtWhen(sel.decidedAt) : ""}.`}</p>}
             </Card>
           </div>

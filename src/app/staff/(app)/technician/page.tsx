@@ -1,39 +1,46 @@
 import { requireStaff } from "@/lib/auth/session";
-import { boardJobs, myNotifications } from "@/lib/jobs/board";
-import { Card, CardHeader, ScanPrompt } from "@/components/ui";
+import { boardJobs, myNotifications, type BoardJob } from "@/lib/jobs/board";
+import { ScanPrompt } from "@/components/ui";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { TagListener } from "@/components/staff/TagListener";
-import { JobCard } from "@/components/staff/JobCard";
+import { JobRow } from "@/components/staff/JobCard";
 import { NotificationList } from "@/components/staff/Notifications";
 
-export const metadata = { title: "Technician" };
+export const metadata = { title: "Workshop" };
 
+const due = (j: BoardJob) => Math.min(...j.timers.map((t) => t.dueAt.getTime()), Number.MAX_SAFE_INTEGER);
+
+/** Canvas T1: tap a tag, then my jobs sorted by SLA. Phone first; side by side on tablets. */
 export default async function Page() {
   const s = await requireStaff(["technician", "supervisor", "store_manager", "admin"]);
   const all = await boardJobs(s.tenantId);
-  const mine = (j: (typeof all)[number]) => !j.technicianId || j.technicianId === s.userId;
-  const cols = [
-    { title: "To inspect", list: all.filter((j) => ["checked_in", "triage"].includes(j.status) && j.triagePath !== "A" && !j.quickFix) },
-    { title: "Ready to repair", list: all.filter((j) => ["paid", "warranty_approved", "qa_failed", "awaiting_parts"].includes(j.status) && mine(j)) },
-    { title: "In my hands", list: all.filter((j) => ["inspecting", "repairing"].includes(j.status) && j.technicianId === s.userId) },
-  ];
-  const notes = await myNotifications(s.tenantId, s.userId, s.role, 8);
+  const mine = (j: BoardJob) => !j.technicianId || j.technicianId === s.userId;
+  const groups = [
+    { title: "In my hands", hint: "continue", list: all.filter((j) => ["inspecting", "repairing"].includes(j.status) && j.technicianId === s.userId) },
+    { title: "Ready to repair", hint: "start repair", list: all.filter((j) => ["paid", "warranty_approved", "qa_failed", "awaiting_parts"].includes(j.status) && mine(j)) },
+    { title: "To inspect", hint: "inspect", list: all.filter((j) => ["checked_in", "triage"].includes(j.status) && j.triagePath !== "A" && !j.quickFix) },
+  ].map((g) => ({ ...g, list: g.list.sort((a, b) => due(a) - due(b)) }));
+  const count = groups.reduce((n, g) => n + g.list.length, 0);
+  const notes = await myNotifications(s.tenantId, s.userId, s.role, 6);
   return (
-    <div className="flex flex-col gap-5">
+    <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:gap-5">
       <LiveRefresh />
       <TagListener />
-      <ScanPrompt title="Hold the phone to the tag" hint="The job opens by itself. No typing." />
-      <div className="grid gap-4 md:grid-cols-3">
-        {cols.map((c) => (
-          <Card key={c.title} flush>
-            <CardHeader title={`${c.title} (${c.list.length})`} />
-            <div className="flex flex-col gap-2 p-3">
-              {c.list.length === 0 ? <p className="body-sm muted">Nothing here.</p> : c.list.map((j) => <JobCard key={j.id} j={j} />)}
-            </div>
-          </Card>
-        ))}
+      <div className="flex flex-col gap-4">
+        <ScanPrompt title="Hold the phone to a tag" hint="The job opens by itself. No typing." className="py-8" />
+        <div className="hidden md:block"><NotificationList items={notes} title="For you" /></div>
       </div>
-      <NotificationList items={notes} title="For you" />
+      <section className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between"><h1 className="h3">My jobs · {count}</h1><span className="body-sm subtle">Sorted by SLA</span></div>
+        {groups.filter((g) => g.list.length).map((g) => (
+          <div key={g.title} className="card card-flush">
+            <div className="card-hd" style={{ padding: "10px 16px" }}><span className="eyebrow">{g.title}</span><span className="body-sm subtle">{g.list.length}</span></div>
+            <div className="list">{g.list.map((j) => <JobRow key={j.id} j={j} hint={g.hint} />)}</div>
+          </div>
+        ))}
+        {count === 0 && <p className="card body-sm muted">No jobs for you right now. New jobs appear here as the desk checks them in.</p>}
+        <div className="md:hidden"><NotificationList items={notes} title="For you" /></div>
+      </section>
     </div>
   );
 }

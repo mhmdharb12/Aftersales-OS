@@ -1,10 +1,13 @@
-/** Full-screen frame. `tone="dark"` for the queue TV, `light` (default) for the kiosk. */
+import { HoldToExit } from "@/components/device/HoldToExit";
+
+/** Full-screen frame. `tone="dark"` for the queue TV, `light` (default) for the kiosk. Hold the logo 3 s to leave. */
 export function DisplayShell({ children, tone = "light" }: { children: React.ReactNode; tone?: "light" | "dark" }) {
+  const dark = tone === "dark";
   return (
-    <div className={tone === "dark" ? "min-h-dvh bg-ink p-12 text-white" : "min-h-dvh bg-canvas p-12 text-ink"}>
-      <div className="mb-10 flex items-center justify-between">
-        <span className="wordmark" style={{ fontSize: 26, color: tone === "dark" ? "#fff" : undefined }}>Jashanmal</span>
-        <span className="wordmark-sub" style={{ color: tone === "dark" ? "#bdbab3" : undefined }}>Service Center · Al Qusais</span>
+    <div className={`${dark ? "bg-ink text-white" : "bg-canvas text-ink"} min-h-dvh px-5 pb-6 md:px-8 lg:px-12`} style={{ paddingTop: "calc(20px + var(--sa-top))" }}>
+      <div className="mb-5 flex items-center justify-between lg:mb-8">
+        <HoldToExit><span className="wordmark" style={{ fontSize: 22, color: dark ? "#fff" : undefined }}>Jashanmal</span></HoldToExit>
+        <span className="wordmark-sub hidden md:inline" style={{ color: dark ? "#bdbab3" : undefined }}>Service Center · Al Qusais</span>
       </div>
       {children}
     </div>
