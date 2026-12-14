@@ -15,6 +15,13 @@
       "when": 1797249098698,
       "tag": "0001_workflow",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797257306628,
+      "tag": "0002_normalise_tag_uids",
+      "breakpoints": true
     }
   ]
 }
