@@ -24,8 +24,9 @@ const config: CapacitorConfig = {
   },
   android: { allowMixedContent: false },
   plugins: {
-    // Pass status/navigation bar sizes to the page as --safe-area-inset-* so headers never sit under them.
-    SystemBars: { insetsHandling: "css", initialViewportFitValueHint: "cover" },
+    // Phone: pass status/navigation bar sizes to the page as --safe-area-inset-* so headers never sit under them.
+    // Tablet: full screen with the bars hidden (MainActivity), so no insets are reserved.
+    SystemBars: kind === "tablet" ? { insetsHandling: "disable", hidden: true } : { insetsHandling: "css", initialViewportFitValueHint: "cover" },
   },
 };
 

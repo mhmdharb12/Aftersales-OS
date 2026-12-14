@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Button, Card, Field, Input, OtpInput, Segmented, StatusPill } from "@/components/ui";
+import { Button, ButtonLink, Card, Field, Icon, Input, OtpInput, StatusPill } from "@/components/ui";
 import { PhotoInput } from "@/components/staff/PhotoInput";
-import { LinesEditor, type EditLine } from "@/components/staff/LinesEditor";
+import { PartsPicker, type CatalogPart, type EditLine } from "@/components/staff/PartsPicker";
 import { useAct } from "@/components/staff/useAct";
 import * as A from "./actions";
 
@@ -12,11 +12,15 @@ export type PanelData = {
   status: string;
   role: string;
   triagePath: string | null;
+  underWarranty: boolean | null;
+  faultCovered: boolean | null;
+  quickFix: boolean;
   findings: string | null;
   draftLines: EditLine[];
+  parts: CatalogPart[];
   claim: { state: string; reason: string | null } | null;
   amountDue: number | null;
-  escalations: { id: string; reason: string; note: string | null }[];
+  escalations: { id: string; note: string | null }[];
 };
 
 const OPEN = (s: string) => !["collected", "cancelled"].includes(s);
@@ -31,16 +35,28 @@ export function ActionPanel(p: PanelData) {
   const tech = ["technician", "supervisor", "admin"].includes(p.role);
   const sup = ["supervisor", "store_manager", "admin"].includes(p.role);
   const desk = ["advisor", "supervisor", "store_manager", "admin"].includes(p.role);
-  const blocks = [
-    tech && <TechBlock key="t" {...p} />,
-    sup && <SupervisorBlock key="s" {...p} />,
-    desk && <DeskBlock key="d" {...p} />,
-  ].filter(Boolean);
   return (
     <div className="flex flex-col gap-4">
-      {blocks}
-      {sup && p.escalations.length > 0 && <Escalations {...p} />}
+      {sup && p.escalations.length > 0 && <Questions {...p} />}
+      {sup && <SupervisorBlock {...p} />}
+      {tech && <TechBlock {...p} />}
+      {desk && <DeskBlock {...p} />}
       {OPEN(p.status) && <NoteBlock jobId={p.jobId} />}
+    </div>
+  );
+}
+
+/** Clear "done" screen after a technician hands a job on, with where to go next. */
+function Handed({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-2 text-center">
+      <span className="flex items-center justify-center rounded-full" style={{ width: 56, height: 56, background: "var(--success-bg)", color: "var(--success)" }}><Icon name="check" size={28} /></span>
+      <div className="h3">{title}</div>
+      <p className="body-sm muted" style={{ maxWidth: 320 }}>{text}</p>
+      <div className="grid w-full gap-2">
+        <ButtonLink href="/staff/technician" size="lg" block>Tap the next tag</ButtonLink>
+        <ButtonLink href="/staff/technician" variant="secondary" size="lg" block>Back to my jobs</ButtonLink>
+      </div>
     </div>
   );
 }
@@ -53,67 +69,84 @@ function TechBlock(p: PanelData) {
   const [note, setNote] = useState("");
   const [part, setPart] = useState("");
   const [date, setDate] = useState("");
-  const [esc, setEsc] = useState<"needs_approval" | "needs_part" | "unsure_diagnosis" | "other">("unsure_diagnosis");
-  const [escNote, setEscNote] = useState("");
+  const [question, setQuestion] = useState("");
+  const [asked, setAsked] = useState(false);
   const s = p.status;
+  const covered = p.faultCovered === true;
 
+  let title = "Technician";
   let body: React.ReactNode = null;
   if (["checked_in", "triage", "on_hold"].includes(s)) {
-    body = <Button size="lg" block disabled={pending} onClick={() => act(() => A.startInspection(p.jobId))}>Start inspection (M05)</Button>;
-  } else if (s === "inspecting" || s === "warranty_rejected") {
-    body = p.findings && s === "inspecting" ? (
-      <p className="body-sm muted">Findings sent to the line manager. You&apos;ll be told when it&apos;s approved for repair.</p>
-    ) : (
+    body = (
+      <>
+        {p.quickFix && <p className="body-sm"><StatusPill tone="warning">Client waiting</StatusPill> Quick fix: the client is waiting on site.</p>}
+        <Button size="lg" block disabled={pending} onClick={() => act(() => A.startInspection(p.jobId))}>Start inspection</Button>
+      </>
+    );
+  } else if (s === "inspecting") {
+    title = "Your inspection";
+    body = (
       <>
         <Field label="Findings"><textarea className="textarea" rows={3} value={findings} onChange={(e) => setFindings(e.target.value)} placeholder="What's wrong and why" /></Field>
         <Field label="Photos"><PhotoInput jobId={p.jobId} value={photos} onChange={setPhotos} /></Field>
-        <Field label="Parts and labour (to price it)" hint="Optional for warranty jobs. The line manager approves the quote."><LinesEditor lines={lines} onChange={setLines} /></Field>
-        <Button size="lg" block disabled={pending} onClick={() => act(() => A.submitFindings(p.jobId, findings, photos, lines))}>Send to line manager</Button>
+        <Field label="Parts needed" hint="Pick from this product's parts. Labour is added with each part.">
+          <PartsPicker catalogue={p.parts} lines={lines} onChange={setLines} />
+        </Field>
+        <Button size="lg" block disabled={pending || !findings.trim()} onClick={() => act(() => A.submitFindings(p.jobId, findings, photos, lines))}>Send to line manager</Button>
       </>
     );
+  } else if (s === "inspected") {
+    body = <Handed title="Sent to the line manager" text={`${p.number} is now "Inspection done" and the client has been told on WhatsApp. You'll get a notification when it's cleared for repair.`} />;
   } else if (["paid", "warranty_approved", "qa_failed", "awaiting_parts"].includes(s)) {
+    title = s === "qa_failed" ? "Back from QA" : covered ? "Covered by warranty · free repair" : "Paid · ready to repair";
     body = (
       <>
-        <Button size="lg" block disabled={pending} onClick={() => act(() => A.startRepair(p.jobId))}>Start repair (M15)</Button>
+        {s === "awaiting_parts" && <p className="body-sm muted">Paused, waiting for a part. Start the repair when it arrives.</p>}
+        <Button size="lg" block disabled={pending} onClick={() => act(() => A.startRepair(p.jobId))}>{s === "awaiting_parts" ? "Part arrived · start repair" : "Start repair"}</Button>
         {s !== "awaiting_parts" && (
           <details className="inset">
             <summary className="body-sm font-semibold">Waiting for a part?</summary>
             <div className="mt-3 flex flex-col gap-2">
               <Input value={part} onChange={(e) => setPart(e.target.value)} placeholder="Part, e.g. wheel assembly" />
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-              <Button variant="secondary" disabled={pending || !part || !date} onClick={() => act(() => A.awaitingParts(p.jobId, part, date))}>Mark awaiting parts (M13)</Button>
+              <Field label="Expected on"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+              <Button variant="secondary" block disabled={pending || !part || !date} onClick={() => act(() => A.awaitingParts(p.jobId, part, date))}>Pause: waiting for this part</Button>
+              <span className="body-sm subtle">The client is told the expected date on WhatsApp.</span>
             </div>
           </details>
         )}
       </>
     );
   } else if (s === "repairing") {
+    title = "Repairing";
     body = (
       <>
         <Field label="Repair notes"><textarea className="textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you did" /></Field>
         <Field label="After photos"><PhotoInput jobId={p.jobId} value={photos} onChange={setPhotos} /></Field>
-        <Button size="lg" variant="success" block disabled={pending} onClick={() => act(() => A.repairDone(p.jobId, note, photos))}>Repair done (M16)</Button>
+        <Button size="lg" variant="success" block disabled={pending} onClick={() => act(() => A.repairDone(p.jobId, note, photos))}>Repair done</Button>
       </>
     );
+  } else if (s === "repair_done" || s === "quality_check") {
+    body = <Handed title="Sent for quality check" text={`The line manager checks ${p.number} next. If it fails, it comes back to you.`} />;
   }
+  // The line manager sees the technician block only when there is technician work to do.
+  if (p.role !== "technician" && (!body || ["inspected", "repair_done", "quality_check"].includes(s))) return null;
   if (!body && !OPEN(s)) return null;
+  const canAsk = OPEN(s) && !["inspected", "repair_done", "quality_check", ...COLLECTABLE].includes(s) && p.role === "technician";
   return (
     <Card className="flex flex-col gap-3">
-      <span className="eyebrow">Technician</span>
+      <span className="eyebrow">{title}</span>
       {body ?? <p className="body-sm muted">Nothing to do on this job right now.</p>}
       <Err e={error} />
-      {OPEN(s) && (
-        <details>
-          <summary className="body-sm font-semibold">Escalate to line manager</summary>
-          <div className="mt-3 flex flex-col gap-2">
-            <select className="input" value={esc} onChange={(e) => setEsc(e.target.value as typeof esc)}>
-              <option value="unsure_diagnosis">Unsure of diagnosis</option><option value="needs_approval">Needs approval</option>
-              <option value="needs_part">Needs a part</option><option value="other">Other</option>
-            </select>
-            <Input value={escNote} onChange={(e) => setEscNote(e.target.value)} placeholder="What do you need?" />
-            <Button variant="secondary" disabled={pending || !escNote} onClick={() => act(() => A.escalate(p.jobId, esc, escNote), () => setEscNote(""))}>Escalate</Button>
-          </div>
-        </details>
+      {canAsk && (
+        asked ? <p className="body-sm muted">Question sent. The answer appears in your notifications.</p> : (
+          <details>
+            <summary className="body-sm font-semibold">Ask the line manager</summary>
+            <div className="mt-3 flex flex-col gap-2">
+              <textarea className="textarea" rows={2} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="e.g. Is a cracked shell covered on this model?" />
+              <Button variant="secondary" block disabled={pending || !question.trim()} onClick={() => act(() => A.askManager(p.jobId, question), () => { setQuestion(""); setAsked(true); })}>Send question</Button>
+            </div>
+          </details>
+        )
       )}
     </Card>
   );
@@ -121,50 +154,35 @@ function TechBlock(p: PanelData) {
 
 function SupervisorBlock(p: PanelData) {
   const { act, pending, error } = useAct();
-  const [choice, setChoice] = useState<"claim" | "quote">(p.triagePath === "C" ? "quote" : "claim");
   const [note, setNote] = useState("");
-  const [lines, setLines] = useState<EditLine[]>(p.draftLines.length ? p.draftLines : [{ kind: "part", description: "", qty: 1, unitPrice: 0 }]);
+  const [lines, setLines] = useState<EditLine[]>(p.draftLines);
   const [checks, setChecks] = useState<string[]>([]);
   const [failNote, setFailNote] = useState("");
   const [nrReason, setNrReason] = useState("");
+  const [brandNote, setBrandNote] = useState("");
   const s = p.status;
   const QA = ["Works as expected", "No new damage, shell intact", "Accessories returned", "Cleaned, after-photos taken"];
 
   let body: React.ReactNode = null;
-  if (s === "inspecting" || ((s === "checked_in" || s === "triage") && p.triagePath !== "A")) {
+  if (s === "inspected") {
     body = (
       <>
-        <h3 className="h3">{p.findings ? "Send to the brand or quote the client?" : "Waiting for the technician's findings"}</h3>
-        <Segmented value={choice} onChange={setChoice} options={[{ value: "claim", label: "Warranty claim" }, { value: "quote", label: "Paid quote" }]} />
-        {choice === "claim" ? (
+        <h3 className="h3">{p.underWarranty ? "Covered by warranty, or quote the client?" : "Price and send the quote"}</h3>
+        {p.underWarranty && <p className="body-sm muted">Under warranty{p.faultCovered === null ? ", the desk wasn't sure the fault is covered" : p.faultCovered ? ", the desk thinks the fault is covered" : ""}. If covered, the repair starts now and the brand claim is filed after QA.</p>}
+        <Field label="Parts and labour"><PartsPicker catalogue={p.parts} lines={lines} onChange={setLines} canPrice /></Field>
+        {p.underWarranty && (
           <>
-            <Field label="Note to the brand"><textarea className="textarea" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Photos, invoice and findings are attached automatically." /></Field>
-            <Button size="lg" block disabled={pending} onClick={() => act(() => A.sendClaim(p.jobId, note))}>Send claim (M06 to client)</Button>
-          </>
-        ) : (
-          <>
-            <LinesEditor lines={lines} onChange={setLines} />
-            <Button size="lg" block disabled={pending} onClick={() => act(() => A.approveAndSendQuote(p.jobId, lines))}>Approve and send quote (M09)</Button>
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" />
+            <Button size="lg" variant="success" block disabled={pending} onClick={() => act(() => A.coverByWarranty(p.jobId, lines, note))}>Covered by warranty · repair free</Button>
           </>
         )}
+        <Button size="lg" variant={p.underWarranty ? "secondary" : "primary"} block disabled={pending || !lines.length} onClick={() => act(() => A.approveAndSendQuote(p.jobId, lines))}>
+          {p.underWarranty ? "Not covered · send quote to client" : "Approve and send quote"}
+        </Button>
       </>
     );
-  } else if (s === "warranty_rejected") {
-    body = (
-      <>
-        <div className="inset body-sm" style={{ background: "var(--warning-bg)" }}><b>Brand rejected:</b> {p.claim?.reason}</div>
-        <LinesEditor lines={lines} onChange={setLines} />
-        <Button size="lg" block disabled={pending} onClick={() => act(() => A.approveAndSendQuote(p.jobId, lines))}>Approve and send quote (M09)</Button>
-      </>
-    );
-  } else if (s === "brand_needs_info") {
-    body = (
-      <>
-        <div className="inset body-sm"><b>Brand asks:</b> {p.claim?.reason}</div>
-        <textarea className="textarea" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Your answer to the brand" />
-        <Button size="lg" block disabled={pending || !note} onClick={() => act(() => A.replyToBrand(p.jobId, note))}>Send to brand</Button>
-      </>
-    );
+  } else if (["checked_in", "triage", "inspecting"].includes(s)) {
+    body = <p className="body-sm muted">Waiting for the technician&apos;s findings. You decide once the inspection is done.</p>;
   } else if (s === "repair_done" || s === "quality_check") {
     body = (
       <>
@@ -172,30 +190,40 @@ function SupervisorBlock(p: PanelData) {
         {QA.map((q) => (
           <label key={q} className="check"><input type="checkbox" checked={checks.includes(q)} onChange={(e) => setChecks(e.target.checked ? [...checks, q] : checks.filter((x) => x !== q))} />{q}</label>
         ))}
-        <Input value={failNote} onChange={(e) => setFailNote(e.target.value)} placeholder="If it fails: what's wrong" />
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="danger" size="lg" disabled={pending} onClick={() => act(() => A.qaFail(p.jobId, failNote))}>Fail · back to repair</Button>
-          <Button variant="success" size="lg" disabled={pending || checks.length < QA.length} onClick={() => act(() => A.qaPass(p.jobId, checks))}>Pass · Ready (M18)</Button>
-        </div>
+        <Button variant="success" size="lg" block disabled={pending || checks.length < QA.length} onClick={() => act(() => A.qaPass(p.jobId, checks))}>Pass · ready for collection</Button>
+        <details className="inset">
+          <summary className="body-sm font-semibold">Failed? Send it back</summary>
+          <div className="mt-3 flex flex-col gap-2">
+            <Input value={failNote} onChange={(e) => setFailNote(e.target.value)} placeholder="What's wrong" />
+            <Button variant="danger" block disabled={pending || !failNote.trim()} onClick={() => act(() => A.qaFail(p.jobId, failNote))}>Fail · back to repair</Button>
+          </div>
+        </details>
+        {p.faultCovered && <p className="body-sm subtle">Passing files the warranty claim with the brand automatically.</p>}
       </>
     );
-  } else if (s === "claim_sent") {
-    body = <p className="body-sm muted">Waiting for the brand&apos;s decision. They get reminders automatically as the SLA runs down.</p>;
   } else if (s === "quote_sent") {
-    body = <p className="body-sm muted">Waiting for the client to approve the quote. M10 reminders go out automatically.</p>;
+    body = <p className="body-sm muted">Waiting for the client to approve the quote. Reminders go out automatically.</p>;
   }
-  if (!body) return null;
+  const brandAsks = p.claim?.state === "needs_info";
+  if (!body && !brandAsks) return null;
   return (
     <Card className="flex flex-col gap-3" style={{ borderRadius: 20 }}>
       <span className="eyebrow">Line manager</span>
+      {brandAsks && (
+        <div className="flex flex-col gap-2">
+          <div className="inset body-sm"><b>Brand asks about the claim:</b> {p.claim?.reason}</div>
+          <textarea className="textarea" rows={2} value={brandNote} onChange={(e) => setBrandNote(e.target.value)} placeholder="Your answer to the brand" />
+          <Button block disabled={pending || !brandNote.trim()} onClick={() => act(() => A.replyToBrand(p.jobId, brandNote), () => setBrandNote(""))}>Send to brand</Button>
+        </div>
+      )}
       {body}
       <Err e={error} />
-      {OPEN(s) && !COLLECTABLE.includes(s) && (
+      {body && OPEN(s) && !COLLECTABLE.includes(s) && (
         <details>
           <summary className="body-sm subtle">Not repairable?</summary>
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-col gap-2">
             <Input value={nrReason} onChange={(e) => setNrReason(e.target.value)} placeholder="Reason (client sees it)" />
-            <Button variant="secondary" disabled={pending || !nrReason} onClick={() => act(() => A.notRepairable(p.jobId, nrReason))}>Confirm</Button>
+            <Button variant="secondary" block disabled={pending || !nrReason} onClick={() => act(() => A.notRepairable(p.jobId, nrReason))}>Confirm not repairable</Button>
           </div>
         </details>
       )}
@@ -215,7 +243,7 @@ function DeskBlock(p: PanelData) {
         <span className="eyebrow">Front desk · payment</span>
         <div className="h2 num">{p.amountDue.toLocaleString("en-US")} AED</div>
         <p className="body-sm muted">The client can pay with the link on WhatsApp, or here at the counter.</p>
-        <Button size="lg" block variant="success" disabled={pending} onClick={() => act(() => A.counterPayment(p.jobId))}>Paid at the counter (M20)</Button>
+        <Button size="lg" block variant="success" disabled={pending} onClick={() => act(() => A.counterPayment(p.jobId))}>Paid at the counter</Button>
         <Err e={error} />
       </Card>
     );
@@ -226,12 +254,12 @@ function DeskBlock(p: PanelData) {
       <span className="eyebrow">Front desk · collection</span>
       <StatusPill status={s as never} />
       {!sent ? (
-        <Button size="lg" block disabled={pending} onClick={() => act(() => A.sendCollectionCode(p.jobId), () => setSent(true))}>Send collection code (M21)</Button>
+        <Button size="lg" block disabled={pending} onClick={() => act(() => A.sendCollectionCode(p.jobId), () => setSent(true))}>Send collection code</Button>
       ) : (
         <>
           <p className="body-sm">Ask the client to read the 6-digit code from WhatsApp.</p>
           <OtpInput value={code} onChange={setCode} autoFocus />
-          <Button size="lg" block variant="success" disabled={pending || code.length < 6} onClick={() => act(() => A.collect(p.jobId, code))}>Hand over and close (M22)</Button>
+          <Button size="lg" block variant="success" disabled={pending || code.length < 6} onClick={() => act(() => A.collect(p.jobId, code))}>Hand over and close</Button>
           <Button variant="ghost" size="sm" disabled={pending} onClick={() => act(() => A.sendCollectionCode(p.jobId))}>Send a new code</Button>
         </>
       )}
@@ -239,9 +267,9 @@ function DeskBlock(p: PanelData) {
       {["supervisor", "store_manager", "admin"].includes(p.role) && (
         <details>
           <summary className="body-sm subtle">Release without code (line manager)</summary>
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-col gap-2">
             <Input value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Reason" />
-            <Button variant="secondary" disabled={pending || !override} onClick={() => act(() => A.collect(p.jobId, null, override))}>Release</Button>
+            <Button variant="secondary" block disabled={pending || !override} onClick={() => act(() => A.collect(p.jobId, null, override))}>Release</Button>
           </div>
         </details>
       )}
@@ -249,19 +277,17 @@ function DeskBlock(p: PanelData) {
   );
 }
 
-function Escalations(p: PanelData) {
+function Questions(p: PanelData) {
   const { act, pending, error } = useAct();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   return (
-    <Card className="flex flex-col gap-3">
-      <span className="eyebrow">Open escalations</span>
+    <Card className="flex flex-col gap-3" style={{ borderColor: "#e9b6b2" }}>
+      <span className="eyebrow" style={{ color: "var(--danger)" }}>Technician asks</span>
       {p.escalations.map((e) => (
-        <div key={e.id} className="inset flex flex-col gap-2">
-          <div className="body-sm"><b>{e.reason.replace(/_/g, " ")}:</b> {e.note}</div>
-          <div className="flex gap-2">
-            <Input value={answers[e.id] ?? ""} onChange={(ev) => setAnswers({ ...answers, [e.id]: ev.target.value })} placeholder="Answer the technician" />
-            <Button variant="secondary" disabled={pending || !answers[e.id]} onClick={() => act(() => A.resolveEscalation(e.id, answers[e.id]))}>Resolve</Button>
-          </div>
+        <div key={e.id} className="flex flex-col gap-2">
+          <div className="inset body-sm">{e.note}</div>
+          <Input value={answers[e.id] ?? ""} onChange={(ev) => setAnswers({ ...answers, [e.id]: ev.target.value })} placeholder="Your answer" />
+          <Button variant="secondary" block disabled={pending || !answers[e.id]} onClick={() => act(() => A.resolveEscalation(e.id, answers[e.id]))}>Send answer</Button>
         </div>
       ))}
       <Err e={error} />
@@ -273,10 +299,12 @@ function NoteBlock({ jobId }: { jobId: string }) {
   const { act, pending, error } = useAct();
   const [note, setNote] = useState("");
   return (
-    <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); act(() => A.addNote(jobId, note), () => setNote("")); }}>
-      <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Internal note (staff only)" />
-      <Button type="submit" variant="secondary" disabled={pending || !note}>Add</Button>
+    <Card className="flex flex-col gap-2">
+      <Field label="Note for the team" hint="Staff only. The client never sees notes.">
+        <textarea className="textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Client asked to keep the old wheel" />
+      </Field>
+      <Button variant="secondary" block disabled={pending || !note.trim()} onClick={() => act(() => A.addNote(jobId, note), () => setNote(""))}>Save note</Button>
       <Err e={error} />
-    </form>
+    </Card>
   );
 }

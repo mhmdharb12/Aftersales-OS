@@ -1,19 +1,22 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { escalations, jobEvents, messages, slaTimers, users } from "@/lib/db/schema";
+import { escalations, jobEvents, messages, parts as partsT, slaTimers, users } from "@/lib/db/schema";
 import { requireStaff } from "@/lib/auth/session";
 import { loadJob } from "@/lib/jobs/context";
 import { latestClaim, latestQuote, quoteLinesOf } from "@/lib/jobs/workflow";
 import { fileUrl } from "@/lib/files";
 import { fmtWhen } from "@/lib/time";
 import { statusDef } from "@/lib/domain/statuses";
-import { Card, CardHeader, SlaTimer, StatusPill, WaMessage } from "@/components/ui";
+import { Card, CardHeader, SlaTimer, StatusPill, WaMessage, WaText } from "@/components/ui";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { ActionPanel } from "./ActionPanel";
 import { maskCodes } from "@/lib/messaging/mask";
 
-const PATH_LABEL: Record<string, string> = { A: "Path A · quick fix", B: "Path B · warranty", C: "Path C · paid" };
+const PATH_LABEL: Record<string, string> = { A: "Quick fix", B: "Warranty", C: "Paid" };
+const CLAIM_LABEL: Record<string, string> = { sent: "Waiting for the brand", needs_info: "Brand asked a question", approved: "Reimbursed by the brand", rejected: "Rejected (cost stays with Jashanmal)" };
+
+const OPEN = (s: string) => !["collected", "cancelled", "ready"].includes(s);
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const staff = await requireStaff(["advisor", "technician", "supervisor", "comms", "store_manager", "admin"]);
@@ -31,29 +34,34 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     d.query.escalations.findMany({ where: and(eq(escalations.jobId, job.id), eq(escalations.state, "open")) }),
   ]);
   const lines = quote ? await quoteLinesOf(quote.id) : [];
+  const catalogue = device?.productTypeId
+    ? (await d.query.parts.findMany({ where: and(eq(partsT.productTypeId, device.productTypeId), eq(partsT.active, true)) }))
+        .map((x) => ({ id: x.id, name: x.name, price: x.price, labourName: x.labourName, labourPrice: x.labourPrice }))
+    : [];
+  // Technicians see the item and their own work only: no timeline or WhatsApp history.
+  const techView = staff.role === "technician";
   const actorIds = [...new Set(events.map((e) => e.actorId).filter(Boolean) as string[])];
   const staffNames = new Map(
     (actorIds.length ? await d.query.users.findMany({ where: inArray(users.id, actorIds) }) : []).map((u) => [u.id, u.name.replace(/\s*\(.*\)$/, "")]),
   );
   const photos = events.flatMap((e) => e.fileKeys ?? []).filter((k) => !k.includes("/signature/"));
-  const draftLines = quote && ["draft", "pending_approval"].includes(quote.state)
+  const draftLines = quote && ["draft", "pending_approval", "sent"].includes(quote.state)
     ? lines.map((l) => ({ kind: l.kind, description: l.description, qty: l.qty, unitPrice: l.unitPrice }))
-    : quote?.state === "sent" ? lines.map((l) => ({ kind: l.kind, description: l.description, qty: l.qty, unitPrice: l.unitPrice })) : [];
+    : [];
 
   return (
     <div className="flex flex-col gap-4">
       <LiveRefresh />
-      <Card className="flex flex-wrap items-center gap-4">
-        <div className="flex-1" style={{ minWidth: 240 }}>
+      <Card className="flex flex-wrap items-center gap-3" style={{ padding: "12px 16px" }}>
+        <div className="min-w-0 flex-1" style={{ minWidth: 220 }}>
           <div className="flex flex-wrap items-center gap-2">
-            <b className="num h2">{job.number}</b>
+            <b className="num h3">{job.number}</b>
             <StatusPill status={job.status} />
             {job.triagePath && <StatusPill tone="neutral" dot={false}>{PATH_LABEL[job.triagePath]}</StatusPill>}
+            {job.quickFix && OPEN(job.status) && <StatusPill tone="warning">Client waiting</StatusPill>}
           </div>
-          <div className="mt-1 body-sm muted">
-            {brand?.name} {product?.name}{device?.model ? ` · ${device.model}` : ""} · {client.name ?? client.phone}
-            {tag ? ` · tag ${tag.uid}` : ""}
-          </div>
+          <div className="mt-1 body-sm font-semibold truncate">{brand?.name} {product?.name}{device?.model ? ` · ${device.model}` : ""}</div>
+          <div className="body-sm muted truncate">{client.name ?? client.phone}{tag ? <> · tag <span className="num">{tag.uid}</span></> : ""}</div>
         </div>
         {timers.map((t) => (
           <div key={t.id} className="flex flex-col items-end gap-1">
@@ -87,17 +95,17 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             )}
           </Card>
 
-          {claim && (
+          {claim && !techView && (
             <Card>
-              <span className="eyebrow">Warranty claim · {brand?.name}</span>
-              <p className="mt-1"><StatusPill tone={claim.state === "approved" ? "success" : claim.state === "rejected" ? "danger" : "info"}>{claim.state.replace("_", " ")}</StatusPill></p>
+              <span className="eyebrow">Warranty claim · {brand?.name} · after the repair</span>
+              <p className="mt-1"><StatusPill tone={claim.state === "approved" ? "success" : claim.state === "rejected" ? "danger" : "info"}>{CLAIM_LABEL[claim.state] ?? claim.state}</StatusPill></p>
               {claim.reason && <p className="mt-2 body-sm"><b>Brand:</b> {claim.reason}</p>}
             </Card>
           )}
 
-          {quote && lines.length > 0 && (
+          {quote && lines.length > 0 && !techView && quote.state !== "pending_approval" && (
             <Card flush>
-              <CardHeader title={`Quote · ${quote.state.replace("_", " ")}`} action={quote.approvedTotal != null && <b className="num">{quote.approvedTotal} AED approved</b>} />
+              <CardHeader title={quote.state === "draft" ? "Warranty parts · no charge to the client" : `Quote · ${quote.state.replace("_", " ")}`} action={quote.approvedTotal != null && <b className="num">{quote.approvedTotal} AED approved</b>} />
               <table className="t">
                 <tbody>
                   {lines.map((l) => (
@@ -113,7 +121,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             </Card>
           )}
 
-          <Card flush>
+          {!techView && <Card flush>
             <CardHeader title="Timeline" action={<span className="body-sm subtle">● = client sees it</span>} />
             <div className="list">
               {events.map((e) => (
@@ -127,23 +135,23 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 </div>
               ))}
             </div>
-          </Card>
+          </Card>}
 
-          <Card flush>
+          {!techView && <Card flush>
             <CardHeader title={`WhatsApp messages (${msgs.length})`} action={<span className="body-sm subtle">Backup view if delivery lags</span>} />
             <div className="wa flex flex-col gap-2 p-3" style={{ maxHeight: 420, overflowY: "auto" }}>
               {msgs.map((m) => (
                 <WaMessage key={m.id} out={m.direction === "out"} time={`${fmtWhen(m.createdAt)} · ${m.direction === "in" ? "received" : m.state}`} code={m.templateCode ?? undefined}>
-                  {maskCodes(m.body, m.templateCode)}
+                  <WaText text={maskCodes(m.body, m.templateCode)} />
                 </WaMessage>
               ))}
               {msgs.length === 0 && <p className="body-sm muted p-2">No messages yet.</p>}
             </div>
-          </Card>
+          </Card>}
         </section>
 
         {/* Phones: what to do now comes first (canvas T2). Tablets: pinned on the right while the details scroll. */}
-        <section className="order-first md:sticky md:top-[calc(76px+var(--sa-top))] md:order-none">
+        <section className={techView ? "md:sticky md:top-[calc(76px+var(--sa-top))]" : "order-first md:sticky md:top-[calc(76px+var(--sa-top))] md:order-none"}>
           {["collected", "cancelled"].includes(job.status) && (
             <Card className="mb-4 flex flex-col gap-2">
               <span className="eyebrow">Job closed</span>
@@ -156,11 +164,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             status={job.status}
             role={staff.role}
             triagePath={job.triagePath}
+            underWarranty={job.underWarranty}
+            faultCovered={job.faultCovered}
+            quickFix={!!job.quickFix}
             findings={job.findings}
             draftLines={draftLines}
+            parts={catalogue}
             claim={claim ? { state: claim.state, reason: claim.reason } : null}
             amountDue={quote?.approvedTotal ?? null}
-            escalations={escs.map((e) => ({ id: e.id, reason: e.reason, note: e.note }))}
+            escalations={escs.map((e) => ({ id: e.id, note: e.note }))}
           />
         </section>
       </div>

@@ -22,6 +22,10 @@ export async function GET(req: Request) {
     await d.update(messages).set({ state: "sending" }).where(inArray(messages.id, batch.map((m) => m.id)));
   }
   return Response.json({
-    messages: batch.map((m) => ({ id: m.id, phone: m.phone, body: m.body, mediaKey: m.mediaKey })),
+    // mediaUrl: an image to send with the text (the bridge downloads it and attaches it).
+    messages: batch.map((m) => ({
+      id: m.id, phone: m.phone, body: m.body, mediaKey: m.mediaKey,
+      mediaUrl: m.mediaKey?.startsWith("card:") ? `${new URL(req.url).origin}/api/card/${m.mediaKey.slice(5)}` : null,
+    })),
   });
 }

@@ -6,7 +6,7 @@ import { clients, jobEvents, jobs, messages, slaRules } from "@/lib/db/schema";
 import { clientGroupOf } from "@/lib/domain/statuses";
 import { isDemo } from "@/lib/sla/timers";
 import { fmtWhen } from "@/lib/time";
-import { ButtonLink, Card, ChatBubble, GroupProgress, SlaTimer, StatusPill } from "@/components/ui";
+import { ButtonLink, Card, ChatBubble, GroupProgress, SlaTimer, StatusPill, WaText } from "@/components/ui";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { maskPhone } from "@/lib/auth/otp";
 import { Composer } from "./Composer";
@@ -80,7 +80,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-4" style={{ background: "var(--canvas)" }}>
           {stream.map((m, i) => (
             <ChatBubble key={i} kind={m.kind} meta={m.meta}>
-              <span style={{ whiteSpace: "pre-line" }}>{m.text}</span>
+              <WaText text={m.text} />
             </ChatBubble>
           ))}
         </div>

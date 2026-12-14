@@ -46,6 +46,27 @@ const BRANDS: [string, string, string[]][] = [
   ["ECOVACS", "Home robotics", ["Robot vacuum", "Window-cleaning robot"]],
 ];
 
+// Dummy spare parts per product type (picked by keyword). Each part brings its labour line.
+// Real parts and prices come from the admin panel / ERP later. [part, price, labour, labour price]
+type P = [string, number, string, number];
+const PARTS: [RegExp, P[]][] = [
+  [/window-cleaning/i, [["Cleaning pads (pair)", 40, "Fit pads", 10], ["Safety tether", 30, "Fit tether", 10], ["Battery", 220, "Battery swap", 40]]],
+  [/trolley|luggage|wheeled|rolling/i, [["Wheel (single)", 45, "Fit wheel", 30], ["Wheel set (4)", 160, "Fit wheel set", 60], ["Telescopic handle", 120, "Fit handle", 50], ["Zipper slider", 25, "Fit slider", 20], ["Zipper (full length)", 80, "Replace zipper", 60], ["Carry handle", 35, "Fit carry handle", 20], ["TSA lock", 70, "Fit lock", 30], ["Corner guard", 30, "Fit corner guard", 15]]],
+  [/knife/i, [["Blade", 50, "Fit blade", 25], ["Scale (side cover)", 40, "Fit scale", 20], ["Spring", 30, "Fit spring", 30]]],
+  [/wallet/i, [["Zip", 20, "Replace zip", 20], ["Stitching kit", 10, "Re-stitch", 40]]],
+  [/backpack|duffel|bag|briefcase|case/i, [["Zipper slider", 25, "Fit slider", 20], ["Zipper (full length)", 70, "Replace zipper", 50], ["Shoulder strap", 60, "Fit strap", 25], ["Buckle", 15, "Fit buckle", 10], ["Top handle", 35, "Fit handle", 20], ["Lining patch", 20, "Lining repair", 40]]],
+  [/espresso|bean-to-cup/i, [["Brew group", 280, "Fit brew group", 80], ["Pump", 180, "Replace pump", 90], ["Steam wand", 75, "Fit steam wand", 40], ["Gasket set", 35, "Replace gaskets", 40], ["Descaler", 45, "Descale service", 60], ["Water tank", 90, "Fit tank", 20]]],
+  [/air conditioner/i, [["Fan motor", 220, "Replace fan motor", 120], ["Remote control", 60, "Pair remote", 10], ["Exhaust hose", 80, "Fit hose", 20]]],
+  [/kettle/i, [["Power base", 60, "Fit base", 30], ["Lid hinge", 30, "Fit hinge", 25], ["Heating element", 90, "Replace element", 40]]],
+  [/toaster/i, [["Lever mechanism", 50, "Replace mechanism", 40], ["Heating element", 70, "Replace element", 40], ["Crumb tray", 20, "Fit tray", 10]]],
+  [/mixer|processor|blender/i, [["Motor brush set", 40, "Replace brushes", 50], ["Drive coupling", 35, "Fit coupling", 30], ["Blade assembly", 85, "Fit blades", 30], ["Speed switch", 55, "Replace switch", 40], ["Bowl", 120, "Fit bowl", 15]]],
+  [/vacuum/i, [["Battery", 260, "Battery swap", 40], ["Brush roll", 90, "Fit brush roll", 25], ["Filter set", 45, "Fit filters", 10], ["Charging dock", 180, "Set up dock", 20], ["Side brush", 25, "Fit side brush", 10]]],
+  [/iron/i, [["Soleplate", 80, "Replace soleplate", 40], ["Power cord", 40, "Replace cord", 30], ["Thermostat", 50, "Replace thermostat", 40]]],
+  [/dryer|straightener|curling|clipper/i, [["Power cord", 45, "Replace cord", 30], ["Heating element", 70, "Replace element", 40], ["Blade set", 60, "Fit blades", 20], ["Switch", 35, "Replace switch", 30]]],
+  [/cooker|oven|hob|hood|washing|refrigerator/i, [["Thermostat", 140, "Replace thermostat", 120], ["Door seal", 110, "Replace seal", 90], ["Igniter", 70, "Replace igniter", 80], ["Fan motor", 260, "Replace fan motor", 150], ["Control board", 650, "Replace control board", 200]]],
+];
+const partsFor = (product: string): P[] => PARTS.find(([re]) => re.test(product))?.[1] ?? [["Spare part", 50, "Fit part", 40]];
+
 // Proposed SLA defaults from the blueprint; demo_minutes makes reminders fire on stage.
 const SLA: [string, string, number, string | null, number, boolean][] = [
   // waitingOn, ownerRole, minutes, escalateTo, demoMinutes, workingHoursOnly
@@ -94,6 +115,10 @@ async function main() {
       rows.push(`INSERT OR REPLACE INTO product_types (id, brand_id, name, home_visit) VALUES (${[
         sid("pt", name, pname), brandId, pname, home,
       ].map(q).join(", ")});`);
+      for (const [part, price, labour, labourPrice] of partsFor(pname))
+        rows.push(`INSERT OR REPLACE INTO parts (id, tenant_id, product_type_id, name, price, labour_name, labour_price, active) VALUES (${[
+          sid("part", name, pname, part), TENANT, sid("pt", name, pname), part, price, labour, labourPrice, true,
+        ].map(q).join(", ")});`);
     }
   }
 

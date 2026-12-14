@@ -61,6 +61,16 @@ async function phoneOfChat(chatID) {
   return phone;
 }
 
+/** Downloads an image from the app (e.g. the token card) and uploads it to Beeper as an attachment. */
+async function uploadImage(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`image ${res.status} ${url}`);
+  const content = Buffer.from(await res.arrayBuffer()).toString("base64");
+  const up = await beeper.assets.uploadBase64({ content, fileName: "token.png", mimeType: "image/png" });
+  if (!up.uploadID) throw new Error(`upload failed: ${up.error ?? "no uploadID"}`);
+  return { uploadID: up.uploadID, type: "image", mimeType: "image/png", fileName: "token.png" };
+}
+
 async function drainOutbox(accountID) {
   const { messages } = await app("/api/bridge/outbox");
   if (!messages.length) return;
@@ -68,7 +78,7 @@ async function drainOutbox(accountID) {
   for (const m of messages) {
     try {
       const chatID = await chatFor(accountID, m.phone);
-      const sent = await beeper.messages.send(chatID, { text: m.body });
+      const sent = await beeper.messages.send(chatID, { text: m.body, ...(m.mediaUrl ? { attachment: await uploadImage(m.mediaUrl) } : {}) });
       results.push({ id: m.id, ok: true, externalId: sent.pendingMessageID });
       console.log(`→ ${m.phone}: ${m.body.slice(0, 60)}`);
     } catch (e) {

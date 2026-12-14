@@ -22,3 +22,16 @@ export function WaMessage({ children, time, code, out }: { children: ReactNode; 
     </div>
   );
 }
+
+/** WhatsApp text: keeps line breaks and turns **bold** / *bold* into <strong>, like WhatsApp does. */
+export function WaText({ text }: { text: string }) {
+  const parts = text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g);
+  return (
+    <span style={{ whiteSpace: "pre-line" }}>
+      {parts.map((p, i) => {
+        const m = p.match(/^\*\*([^*\n]+)\*\*$/) ?? p.match(/^\*([^*\n]+)\*$/);
+        return m ? <strong key={i}>{m[1]}</strong> : p;
+      })}
+    </span>
+  );
+}

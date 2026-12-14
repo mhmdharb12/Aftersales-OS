@@ -31,8 +31,9 @@ export type JobContext = NonNullable<Awaited<ReturnType<typeof loadJob>>>;
 
 /** "Delsey Paris Cabin trolley (hard-shell)" → short product label used in messages. */
 export function productLabel(ctx: Pick<JobContext, "brand" | "product" | "device">) {
-  const p = ctx.product?.name?.toLowerCase() ?? "device";
-  return ctx.device?.model ? `${ctx.brand?.name ?? ""} ${ctx.device.model}`.trim() : p;
+  // "Delsey Paris Chatelet Air 2.0", or "Eastpak backpack" when there is no model.
+  const item = ctx.device?.model || ctx.product?.name?.toLowerCase() || "item";
+  return `${ctx.brand?.name ?? ""} ${item}`.trim();
 }
 
 export function hoursLabel(hours: Record<string, [string, string] | null> | null | undefined) {

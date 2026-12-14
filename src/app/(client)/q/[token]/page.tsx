@@ -31,7 +31,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
     sub = "When you arrive, scan the QR code at the entrance or show this code at the desk.";
   } else if (b.state === "arrived") {
     headline = ahead === 0 ? "You're next" : `${ahead} ${ahead === 1 ? "person" : "people"} ahead`;
-    sub = ahead === 0 ? "We'll message you on WhatsApp when it's your turn." : `About ${ahead * MINUTES_PER_CLIENT} min. We'll message you on WhatsApp when it's your turn.`;
+    sub = ahead === 0 ? "Nobody is ahead of you. Please go to the service desk and show this code." : `About ${ahead * MINUTES_PER_CLIENT} min. We'll message you on WhatsApp when it's your turn.`;
   } else if (b.state === "called") {
     headline = "It's your turn";
     sub = "Please go to the service desk and show this code.";

@@ -11,6 +11,8 @@ type Enqueue = {
   jobId?: string;
   notBefore?: Date;
   language?: string;
+  /** Image sent with the text, e.g. "card:<booking public token>" for the token card. */
+  mediaKey?: string;
 } & ({ templateCode: string; vars?: Record<string, string | number | undefined>; body?: never } | { body: string; templateCode?: never; vars?: never });
 
 /**
@@ -46,6 +48,7 @@ export async function enqueueMessage(m: Enqueue) {
       body,
       channel: (env().MESSAGING_CHANNEL as string) === "waba" ? "waba" : "beeper",
       notBefore: m.notBefore,
+      mediaKey: m.mediaKey,
     })
     .returning();
   return row;

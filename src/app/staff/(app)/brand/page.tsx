@@ -68,6 +68,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
                 <dt>Serial</dt><dd className="num">{selCtx.device?.serial ?? "—"}</dd>
                 <dt>Reported</dt><dd>{selCtx.job.reportedProblem}</dd>
                 <dt>Condition</dt><dd>{selCtx.job.condition ?? "—"}</dd>
+                <dt>Repair</dt><dd>Done under warranty{selCtx.job.readyAt ? `, passed QA ${fmtWhen(selCtx.job.readyAt)}` : ""}</dd>
                 <dt>Findings</dt><dd style={{ whiteSpace: "pre-line" }}>{sel.findings ?? selCtx.job.findings ?? "—"}</dd>
                 {sel.reason && (<><dt>Decision note</dt><dd>{sel.reason}</dd></>)}
               </dl>

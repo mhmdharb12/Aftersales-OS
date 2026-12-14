@@ -80,6 +80,20 @@ export const productTypes = sqliteTable("product_types", {
   homeVisit: integer("home_visit", { mode: "boolean" }).notNull().default(false),
 });
 
+/** Spare parts per product type, each with the labour it needs. Seeded with demo values; the admin panel edits them later (ERP later). */
+export const parts = sqliteTable("parts", {
+  id: id(),
+  tenantId: tenantId(),
+  productTypeId: text("product_type_id")
+    .notNull()
+    .references(() => productTypes.id),
+  name: text("name").notNull(),
+  price: real("price").notNull(),
+  labourName: text("labour_name"),
+  labourPrice: real("labour_price").notNull().default(0),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+});
+
 // ─── People ──────────────────────────────────────────────────────────────────
 
 export const users = sqliteTable(
