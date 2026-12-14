@@ -1,0 +1,27 @@
+import { and, asc, eq, isNull, lte, or, inArray } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { messages } from "@/lib/db/schema";
+import { bridgeAuthorized } from "@/lib/messaging/bridge-auth";
+
+// The bridge polls this, sends each message through Beeper, then POSTs /api/bridge/ack.
+export async function GET(req: Request) {
+  if (!bridgeAuthorized(req)) return new Response("unauthorized", { status: 401 });
+  const d = db();
+  const now = new Date();
+  const batch = await d.query.messages.findMany({
+    where: and(
+      eq(messages.direction, "out"),
+      eq(messages.channel, "beeper"),
+      eq(messages.state, "queued"),
+      or(isNull(messages.notBefore), lte(messages.notBefore, now)),
+    ),
+    orderBy: asc(messages.createdAt),
+    limit: 20,
+  });
+  if (batch.length) {
+    await d.update(messages).set({ state: "sending" }).where(inArray(messages.id, batch.map((m) => m.id)));
+  }
+  return Response.json({
+    messages: batch.map((m) => ({ id: m.id, phone: m.phone, body: m.body, mediaKey: m.mediaKey })),
+  });
+}

@@ -1,0 +1,18 @@
+{
+  "name": "aftersales-staff-app",
+  "private": true,
+  "description": "Android staff app: a Capacitor shell that loads the deployed web app and adds native NFC and camera.",
+  "scripts": {
+    "sync": "cap sync android",
+    "apk:debug": "cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/camera": "^9.0.1",
+    "@capacitor/core": "^9.2.0",
+    "@capgo/capacitor-nfc": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

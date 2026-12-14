@@ -1,0 +1,16 @@
+/* PLACEHOLDER design tokens. The UI/UX work replaces this file with the real tokens
+   (Jashanmal branding). Keep variable names stable; components read only these. */
+:root {
+  --color-bg: #f7f7f8;
+  --color-surface: #ffffff;
+  --color-text: #16181d;
+  --color-muted: #6b7280;
+  --color-border: #e5e7eb;
+  --color-primary: #0b2a4a;
+  --color-primary-contrast: #ffffff;
+  --color-accent: #c8102e;
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-danger: #b91c1c;
+  --radius: 12px;
+}
