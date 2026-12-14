@@ -4,6 +4,7 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 const nextConfig: NextConfig = {
   // Staff APK (Capacitor) loads the deployed site; nothing special needed here.
   images: { unoptimized: true },
+  devIndicators: false,
 };
 
 export default nextConfig;

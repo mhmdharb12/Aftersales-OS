@@ -1,8 +1,11 @@
-name: Staff Android APK
+name: Android apps (phone + tablet)
 on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  # Build on pull requests too, so a broken Android change shows up before merge (nothing is published).
+  pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
 jobs:
   apk:
@@ -19,19 +22,29 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       # The ubuntu runner ships with the Android SDK (ANDROID_HOME); Gradle fetches missing platforms itself.
       - run: npm ci
-      - run: npx cap sync android
-      - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug --no-daemon
+      - run: chmod +x android/gradlew
+      # Each app needs its own cap sync: it writes that app's start page into the shared assets.
+      - name: Build phone app
+        env: { APP_KIND: phone }
+        run: npx cap sync android && cd android && ./gradlew assemblePhoneDebug --no-daemon
+      - name: Build tablet app
+        env: { APP_KIND: tablet }
+        run: npx cap sync android && cd android && ./gradlew assembleTabletDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: aftersales-staff-debug-apk
-          path: android/android/app/build/outputs/apk/debug/app-debug.apk
-      # Publish to R2 so phones can download it straight from the app: <site>/download/staff-app.apk
-      - name: Publish APK for phone download
+          name: aftersales-apks
+          path: android/android/app/build/outputs/apk/*/debug/*.apk
+      # Publish to R2 so devices download straight from the site: <site>/download
+      - name: Publish apps for download
+        if: github.event_name != 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: false
-        run: >
-          npx --yes wrangler@4 r2 object put aftersales-os-files/public/jashanmal-staff-app.apk --remote
-          --file android/app/build/outputs/apk/debug/app-debug.apk
-          --content-type application/vnd.android.package-archive
+        run: |
+          npx --yes wrangler@4 r2 object put aftersales-os-files/public/jashanmal-staff-app.apk --remote \
+            --file android/app/build/outputs/apk/phone/debug/app-phone-debug.apk \
+            --content-type application/vnd.android.package-archive
+          npx --yes wrangler@4 r2 object put aftersales-os-files/public/jashanmal-tablet-app.apk --remote \
+            --file android/app/build/outputs/apk/tablet/debug/app-tablet-debug.apk \
+            --content-type application/vnd.android.package-archive

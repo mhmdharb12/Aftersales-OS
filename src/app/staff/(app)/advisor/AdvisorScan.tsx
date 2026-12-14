@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Input } from "@/components/ui";
+import { Button, Icon, Input } from "@/components/ui";
 import { QrScanner } from "@/components/staff/QrScanner";
 import { openBooking } from "./actions";
 
@@ -24,13 +24,10 @@ export function AdvisorScan() {
   );
   return (
     <div className="card flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <span className="h3">Scan the client&apos;s QR</span>
-        <Button variant={on ? "secondary" : "accent"} size="sm" onClick={() => setOn(!on)}>{on ? "Stop camera" : "Start camera"}</Button>
-      </div>
+      <Button variant={on ? "secondary" : "primary"} size="lg" block icon={<Icon name="qr" />} onClick={() => setOn(!on)}>{on ? "Stop camera" : "Scan client's QR"}</Button>
       {on && <QrScanner onResult={open} />}
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); open(typed); }}>
-        <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="or type TS001 / WI001" aria-label="Token" className="num" />
+        <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="or type the token, e.g. TS001" aria-label="Token" className="num" />
         <Button type="submit" variant="secondary" disabled={pending || !typed}>Open</Button>
       </form>
       {err && <p className="body-sm" style={{ color: "var(--danger)" }}>{err}</p>}

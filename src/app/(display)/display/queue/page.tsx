@@ -21,11 +21,11 @@ export default async function Page() {
   return (
     <DisplayShell tone="dark">
       <LiveRefresh intervalMs={2000} />
-      <div className="grid gap-12 md:grid-cols-[1.2fr_1fr]">
+      <div className="grid gap-8 md:grid-cols-[1.2fr_1fr] lg:gap-12">
         <section>
           <p className="eyebrow" style={{ color: "#bdbab3" }}>Now serving</p>
           {called.length === 0 ? <p className="mt-6 text-3xl opacity-70">Please wait to be called</p> : (
-            <div className="mt-6 flex flex-col gap-6">
+            <div className="mt-4 flex flex-col gap-5">
               {called.map((b, i) => (
                 <div key={b.id} className="flex items-center gap-6" style={{ opacity: i === 0 ? 1 : 0.55 }}>
                   <TokenBadge token={b.token ?? ""} size="xl" />
@@ -37,7 +37,7 @@ export default async function Page() {
         </section>
         <section>
           <p className="eyebrow" style={{ color: "#bdbab3" }}>Next</p>
-          <ol className="mt-6 flex list-none flex-col gap-4 p-0">
+          <ol className="mt-4 flex list-none flex-col gap-3 p-0">
             {line.slice(0, 6).map((b, i) => (
               <li key={b.id} className="flex items-center justify-between gap-4 text-2xl">
                 <TokenBadge token={b.token ?? ""} />
@@ -46,7 +46,7 @@ export default async function Page() {
             ))}
             {line.length === 0 && <li className="text-2xl opacity-60">No one waiting</li>}
           </ol>
-          <p className="mt-10 opacity-60">Booked a time? You&apos;re called first once you&apos;ve checked in.</p>
+          <p className="mt-6 opacity-60">Booked a time? You&apos;re called first once you&apos;ve checked in.</p>
         </section>
       </div>
     </DisplayShell>

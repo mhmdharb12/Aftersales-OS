@@ -31,6 +31,7 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [pending, start] = useTransition();
+  const [step, setStep] = useState(0);
 
   useEffect(() => {
     if (mode !== "book" || !date) return;
@@ -71,6 +72,13 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
       setNormPhone(r.phone);
     });
 
+  // Kiosk: go back to a fresh form by itself, so the next client never sees the last one's screen.
+  useEffect(() => {
+    if (!done || !kiosk) return;
+    const t = setTimeout(() => location.reload(), 15000);
+    return () => clearTimeout(t);
+  }, [done, kiosk]);
+
   if (done) {
     return (
       <div className="flex flex-col items-center gap-4 py-10 text-center">
@@ -99,51 +107,78 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
     );
   }
 
+  const steps = mode === "book" ? ["Your item", "Day and time", "Your details"] : mode === "home" ? ["Your item", "Address", "Your details"] : ["Your item", "Your details"];
+  const last = step === steps.length - 1;
+  const check = (): string | null => {
+    if (step === 0 && mode !== "walkin" && !brandId) return "Please choose the brand.";
+    if (steps[step] === "Day and time" && !slot) return "Please pick a time.";
+    if (steps[step] === "Address" && !address.trim()) return "Please enter your address.";
+    return null;
+  };
+  const go = (to: number) => { setError(null); setStep(to); window.scrollTo({ top: 0 }); };
+  const next = () => { const e = check(); if (e) return setError(e); if (last) sendOtp(); else go(step + 1); };
+
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <span className="eyebrow">Jashanmal Service Center · Al Qusais</span>
-        <h1 className="h2 mt-1">{mode === "book" ? "Book a visit" : mode === "walkin" ? "Join the queue" : "Request a home visit"}</h1>
+        <span className="eyebrow">Service center · Al Qusais</span>
+        <h1 className="h2 mt-1">{mode === "book" ? "Book a service visit" : mode === "walkin" ? "Join the queue" : "Request a home visit"}</h1>
       </div>
-      {allowModes && (
+      {allowModes && step === 0 && (
         <Segmented<Mode>
           value={mode}
-          onChange={setMode}
-          options={[{ value: "book", label: "Book a time" }, { value: "walkin", label: "I'm here now" }, { value: "home", label: "Home visit" }]}
+          onChange={(m) => { setMode(m); setError(null); }}
+          className="w-full [&>button]:flex-1 [&>button]:justify-center"
+          options={[{ value: "walkin", label: "Walk-in" }, { value: "book", label: "Time slot" }, { value: "home", label: "Home visit" }]}
         />
       )}
+      <div className="flex items-center gap-3" aria-label={`Step ${step + 1} of ${steps.length}`}>
+        <div className="grid flex-1 gap-1" style={{ gridTemplateColumns: `repeat(${steps.length}, 1fr)` }}>
+          {steps.map((l, i) => <i key={l} style={{ display: "block", height: 4, borderRadius: 2, background: i <= step ? "var(--ink)" : "var(--line)" }} />)}
+        </div>
+        <span className="body-sm muted whitespace-nowrap">{step + 1}/{steps.length} · {steps[step]}</span>
+      </div>
 
-      <Field label="Brand" htmlFor="brand">
-        <select id="brand" className="input" value={brandId} onChange={(e) => { setBrandId(e.target.value); setProductTypeId(""); }}>
-          <option value="">Choose a brand</option>
-          {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
-      </Field>
-      {brand && (
-        <Field label="Product">
-          <div className="grid grid-cols-2 gap-2">
-            {products.map((p) => (
-              <Choice key={p.id} selected={productTypeId === p.id} onClick={() => setProductTypeId(p.id)} className="text-sm">{p.name}</Choice>
-            ))}
-          </div>
-        </Field>
+      {step === 0 && (
+        <>
+          <Field label="Brand" htmlFor="brand" hint={mode === "walkin" ? "Not sure? You can skip this." : undefined}>
+            <select id="brand" className="input" value={brandId} onChange={(e) => { setBrandId(e.target.value); setProductTypeId(""); }}>
+              <option value="">Choose a brand</option>
+              {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </Field>
+          {brand && (
+            <Field label="Product">
+              <div className={`grid gap-2 ${kiosk ? "grid-cols-2 md:grid-cols-3" : "grid-cols-2"}`}>
+                {products.map((p) => (
+                  <Choice key={p.id} selected={productTypeId === p.id} onClick={() => setProductTypeId(p.id)} className="text-sm">{p.name}</Choice>
+                ))}
+              </div>
+            </Field>
+          )}
+          <Field label="What's the problem?" htmlFor="notes" hint="Optional">
+            <textarea id="notes" className="textarea" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. a wheel is broken" />
+          </Field>
+        </>
       )}
-      <Field label="What's the problem?" htmlFor="notes" hint="Optional">
-        <textarea id="notes" className="textarea" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. a wheel is broken" />
-      </Field>
 
-      {mode === "book" && (
+      {steps[step] === "Day and time" && (
         <>
           <Field label="Day">
             <div className="flex gap-2 overflow-x-auto pb-1">
-              {dates.map((d) => (
-                <button key={d.value} type="button" className={`slot px-3 ${date === d.value ? "on" : ""}`} onClick={() => { setDate(d.value); setSlots(null); setSlot(null); }}>{d.label}</button>
-              ))}
+              {dates.map((d) => {
+                const [dow, ...rest] = d.label.split(" ");
+                return (
+                  <button key={d.value} type="button" className={`slot flex-col px-3 ${date === d.value ? "on" : ""}`} style={{ minWidth: 60, minHeight: 56, gap: 2 }} onClick={() => { setDate(d.value); setSlots(null); setSlot(null); }}>
+                    <span className="body-sm" style={{ fontWeight: 500 }}>{dow}</span><span>{rest.join(" ")}</span>
+                  </button>
+                );
+              })}
             </div>
           </Field>
           <Field label="Time">
             {!slots ? <p className="body-sm muted">Loading times…</p> : slots.length === 0 ? <p className="body-sm muted">No times left on this day.</p> : (
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-3 gap-2 md:grid-cols-4">
                 {slots.map((s) => (
                   <button key={s.start} type="button" disabled={s.free <= 0} className={`slot ${slot === s.start ? "on" : ""} ${s.free <= 0 ? "off" : ""}`} onClick={() => setSlot(s.start)}>{s.label}</button>
                 ))}
@@ -153,7 +188,7 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
         </>
       )}
 
-      {mode === "home" && (
+      {steps[step] === "Address" && (
         <>
           <Field label="Address" htmlFor="addr">
             <textarea id="addr" className="textarea" rows={2} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Building, street, area, city" />
@@ -169,17 +204,26 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
         </>
       )}
 
-      <Field label="Your name" htmlFor="name">
-        <Input id="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Full name" />
-      </Field>
-      <Field label="Mobile number (WhatsApp)" htmlFor="phone">
-        <PhoneInput id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="50 123 4567" />
-      </Field>
-      {error && <p className="body-sm" style={{ color: "var(--danger)" }}>{error}</p>}
-      <Button size={kiosk ? "xl" : "lg"} block disabled={pending} onClick={sendOtp}>
-        {pending ? "Sending…" : mode === "book" ? "Book and get my token" : mode === "walkin" ? "Get my token" : "Send request"}
-      </Button>
-      <p className="body-sm subtle text-center">We&apos;ll send a code on WhatsApp. No password needed.</p>
+      {steps[step] === "Your details" && (
+        <>
+          <Field label="Your name" htmlFor="name">
+            <Input id="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Full name" />
+          </Field>
+          <Field label="Mobile number (WhatsApp)" htmlFor="phone">
+            <PhoneInput id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="50 123 4567" />
+          </Field>
+          <p className="body-sm subtle">We&apos;ll send a code on WhatsApp. No password needed.</p>
+        </>
+      )}
+
+      <div className="wizard-foot" style={kiosk ? { background: "var(--surface)" } : undefined}>
+        {error && <p className="body-sm order-first basis-full" style={{ color: "var(--danger)" }}>{error}</p>}
+        {mode === "book" && slot && last && <p className="body-sm muted order-first basis-full text-center">{dates.find((d) => d.value === date)?.label} · {slots?.find((s) => s.start === slot)?.label}{brand ? ` · ${brand.name}` : ""}</p>}
+        {step > 0 && <Button variant="secondary" size="lg" onClick={() => go(step - 1)}>Back</Button>}
+        <Button size="lg" className="flex-1" disabled={pending} onClick={next}>
+          {!last ? "Continue" : pending ? "Sending…" : mode === "book" ? "Book and get my token" : mode === "walkin" ? "Get my token" : "Send request"}
+        </Button>
+      </div>
     </div>
   );
 }

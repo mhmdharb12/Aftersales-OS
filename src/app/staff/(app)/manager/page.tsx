@@ -44,8 +44,8 @@ export default async function Page() {
   return (
     <div className="flex flex-col gap-5">
       <LiveRefresh />
-      <div className="flex items-center justify-between"><h1 className="h2">Al Qusais today</h1><span className="body-sm subtle">Live</span></div>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+      <div className="flex items-center justify-between"><h1 className="h3">Al Qusais today</h1><span className="body-sm subtle">Live</span></div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         <Stat label="Visitors today" value={todayBookings.filter((b) => b.kind !== "home_visit").length} sub={`${todayBookings.filter((b) => b.kind === "walk_in").length} walk-in · ${todayBookings.filter((b) => b.kind === "time_slot").length} slot`} />
         <Stat label="Jobs opened" value={todayJobs.length} sub={`${open.length} open in total`} />
         <Stat label="SLA breaches" value={overdue.length} tone={overdue.length ? "danger" : undefined} sub="open and overdue" />
@@ -54,7 +54,7 @@ export default async function Page() {
         <Stat label="WhatsApp today" value={outMsgs.filter((m) => m.direction === "out").length} sub={`${outMsgs.filter((m) => m.direction === "in").length} replies in`} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1fr_1fr_1fr]">
+      <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Card flush>
           <CardHeader title="Queue" action={<Link href="/display/queue" className="body-sm">Open display</Link>} />
           <div className="list">
@@ -84,7 +84,7 @@ export default async function Page() {
         </Card>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.3fr_1fr]">
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <Card flush>
           <CardHeader title="Live activity" />
           <div className="list">

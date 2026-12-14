@@ -13,22 +13,21 @@ import { callBooking, callNext, markNoShow } from "./actions";
 
 export const metadata = { title: "Advisor" };
 
-const TABS = [["queue", "Queue"], ["collect", "Collection & counter"], ["home", "Home visits"]] as const;
+const TABS = [["queue", "Queue"], ["collect", "Collection"], ["home", "Home visits"]] as const;
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const s = await requireStaff(["advisor", "supervisor", "store_manager", "admin"]);
   const tab = (await searchParams).tab ?? "queue";
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <LiveRefresh />
       <TagListener />
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="h2">Front desk</h1>
-        <nav className="seg">
+        <nav className="seg" aria-label="Front desk">
           {TABS.map(([k, l]) => <Link key={k} href={`/staff/advisor?tab=${k}`} aria-current={tab === k ? "true" : undefined}>{l}</Link>)}
         </nav>
-        <span className="spacer flex-1" />
-        <ButtonLink href="/staff/advisor/checkin/new" variant="secondary" size="sm">Check in without token</ButtonLink>
+        <span className="flex-1" />
+        <ButtonLink href="/staff/advisor/checkin/new" variant="secondary" size="sm">New check-in without token</ButtonLink>
       </div>
       {tab === "queue" ? <Queue tenantId={s.tenantId} /> : tab === "collect" ? <Collection tenantId={s.tenantId} /> : <HomeVisits tenantId={s.tenantId} />}
     </div>
@@ -42,6 +41,14 @@ async function names(ids: (string | null)[]) {
   return new Map(cs.map((c) => [c.id, c.name ?? c.phone]));
 }
 
+async function productNames(tenantId: string) {
+  const d = db();
+  const [bs, pts] = await Promise.all([d.query.brands.findMany({ where: eq(brands.tenantId, tenantId) }), d.query.productTypes.findMany()]);
+  return (b: { brandId: string | null; productTypeId: string | null }) =>
+    [bs.find((x) => x.id === b.brandId)?.name, pts.find((x) => x.id === b.productTypeId)?.name].filter(Boolean).join(" ") || "Not chosen yet";
+}
+
+/** Matches canvas A1: called-to-desk card + "Call next" on the left, the waiting table on the right. */
 async function Queue({ tenantId }: { tenantId: string }) {
   const d = db();
   const line = await waitingLine(tenantId);
@@ -53,74 +60,100 @@ async function Queue({ tenantId }: { tenantId: string }) {
     where: and(eq(bookings.tenantId, tenantId), eq(bookings.serviceDate, localDate()), eq(bookings.state, "booked"), eq(bookings.kind, "time_slot")),
     orderBy: asc(bookings.slotStart),
   });
-  const timers = line.length
-    ? await d.query.slaTimers.findMany({ where: and(inArray(slaTimers.bookingId, line.map((b) => b.id)), eq(slaTimers.waitingOn, "token_called")) })
+  const timers = [...line, ...atDesk].length
+    ? await d.query.slaTimers.findMany({ where: and(inArray(slaTimers.bookingId, [...line, ...atDesk].map((b) => b.id)), eq(slaTimers.waitingOn, "token_called")) })
     : [];
   const nm = await names([...line, ...atDesk, ...upcoming].map((b) => b.clientId));
+  const product = await productNames(tenantId);
+  const [current, ...others] = atDesk;
+  const slots = line.filter((b) => b.kind === "time_slot").length;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
-      <div className="flex flex-col gap-5">
-        <Card flush>
-          <CardHeader
-            title={`Waiting (${line.length})`}
-            action={<form action={async () => { "use server"; await callNext(); }}><Button variant="accent" disabled={!line.length}>Call next</Button></form>}
-          />
-          <div className="list">
-            {line.length === 0 && <p className="row muted body-sm">No one is waiting. Time-slot clients go first once they&apos;ve checked in.</p>}
-            {line.map((b, i) => {
-              const t = timers.find((x) => x.bookingId === b.id && !x.stoppedAt);
-              return (
-                <div key={b.id} className="row">
-                  <span className="num subtle" style={{ width: 18 }}>{i + 1}</span>
-                  <TokenBadge token={b.token ?? ""} />
-                  <div className="row-main">
-                    <div className="font-semibold">{nm.get(b.clientId ?? "") ?? "Client"}</div>
-                    <div className="body-sm muted">
-                      {b.kind === "time_slot" ? `Slot ${b.slotStart ? fmtTime(b.slotStart) : ""}` : "Walk-in"} · waiting {minutesAgo(b.arrivedAt ?? b.createdAt)} min
-                    </div>
-                  </div>
-                  {t && <SlaTimer startedAt={t.startedAt} dueAt={t.dueAt} />}
-                  <form action={async () => { "use server"; await callBooking(b.id); }}><Button size="sm" variant="secondary">Call</Button></form>
-                </div>
-              );
-            })}
+    <div className="grid items-start gap-4 md:grid-cols-[320px_1fr] lg:grid-cols-[360px_1fr] lg:gap-5">
+      <section className="flex flex-col gap-3">
+        {current ? (
+          <div className="card flex flex-col gap-3" style={{ border: "2px solid var(--ink)" }}>
+            <div className="flex items-center justify-between">
+              <span className="eyebrow">{current.state === "serving" ? "At the desk" : "Called to the desk"}</span>
+              {current.calledAt && <span className="body-sm subtle num">{fmtTime(current.calledAt)}</span>}
+            </div>
+            <div><TokenBadge token={current.token ?? ""} size="xl" className="text-[44px]!" /></div>
+            <div>
+              <div className="h3">{nm.get(current.clientId ?? "") ?? "Client"}</div>
+              <div className="body-sm muted">{product(current)} · {current.kind === "time_slot" && current.slotStart ? `${fmtTime(current.slotStart)} slot` : "Walk-in"}</div>
+            </div>
+            <ButtonLink href={`/staff/advisor/checkin/${current.id}`} size="lg" block>Start check-in</ButtonLink>
+            <div className="grid grid-cols-2 gap-2">
+              <form action={async () => { "use server"; await callBooking(current.id); }}><Button variant="secondary" block>Recall</Button></form>
+              <form action={async () => { "use server"; await markNoShow(current.id); }}><Button variant="secondary" block>No-show</Button></form>
+            </div>
           </div>
-        </Card>
-        <Card flush>
-          <CardHeader title="At the desk" />
-          <div className="list">
-            {atDesk.length === 0 && <p className="row muted body-sm">Call a token, then scan the client&apos;s QR code.</p>}
-            {atDesk.map((b) => (
-              <div key={b.id} className="row">
-                <TokenBadge token={b.token ?? ""} />
-                <div className="row-main">
-                  <div className="font-semibold">{nm.get(b.clientId ?? "") ?? "Client"}</div>
-                  <div className="body-sm muted">{b.state === "called" ? `Called ${b.calledAt ? fmtTime(b.calledAt) : ""}` : "Checking in"}</div>
-                </div>
-                <form action={async () => { "use server"; await markNoShow(b.id); }}><Button size="sm" variant="ghost">No show</Button></form>
-                <ButtonLink href={`/staff/advisor/checkin/${b.id}`} size="sm">Check in</ButtonLink>
-              </div>
-            ))}
+        ) : (
+          <div className="card flex flex-col gap-1">
+            <span className="eyebrow">At the desk</span>
+            <p className="body-sm muted">No one yet. Call the next token, then scan the client&apos;s QR code.</p>
           </div>
-        </Card>
-      </div>
-      <div className="flex flex-col gap-5">
+        )}
+        <form action={async () => { "use server"; await callNext(); }}>
+          <Button variant="accent" size="xl" block disabled={!line.length}>{line.length ? `Call next · ${line[0].token}` : "No one waiting"}</Button>
+        </form>
         <AdvisorScan />
-        <Card flush>
-          <CardHeader title="Booked later today" />
-          <div className="list">
-            {upcoming.length === 0 && <p className="row muted body-sm">No more bookings today.</p>}
-            {upcoming.map((b) => (
+        {others.length > 0 && (
+          <div className="card card-flush">
+            <div className="card-hd"><span className="eyebrow">Also called</span></div>
+            {others.map((b) => (
               <div key={b.id} className="row">
                 <TokenBadge token={b.token ?? ""} />
-                <div className="row-main body-sm">{nm.get(b.clientId ?? "") ?? "Client"}</div>
-                <span className="num body-sm">{b.slotStart ? fmtTime(b.slotStart) : ""}</span>
+                <span className="row-main body-sm">{nm.get(b.clientId ?? "") ?? "Client"}</span>
+                <ButtonLink href={`/staff/advisor/checkin/${b.id}`} size="sm" variant="secondary">Check in</ButtonLink>
               </div>
             ))}
           </div>
-        </Card>
-      </div>
+        )}
+        <p className="inset body-sm muted">Priority rule: a time-slot client who has checked in is called before walk-ins.</p>
+      </section>
+
+      <section className="card card-flush">
+        <div className="card-hd">
+          <span className="h3">Waiting · {line.length}</span>
+          <span className="flex gap-2">
+            <span className="pill pill-plain" data-tone="accent">{slots} slot{slots === 1 ? "" : "s"}</span>
+            <span className="pill pill-plain">{line.length - slots} walk-in{line.length - slots === 1 ? "" : "s"}</span>
+          </span>
+        </div>
+        {line.length + upcoming.length === 0 ? (
+          <p className="card-bd body-sm muted">No one is waiting. New tokens appear here as clients arrive.</p>
+        ) : (
+          <table className="t t-stack">
+            <thead><tr><th>Token</th><th>Client</th><th className="hidden lg:table-cell">Product</th><th>Checked in</th><th>Waiting</th><th /></tr></thead>
+            <tbody>
+              {line.map((b) => {
+                const t = timers.find((x) => x.bookingId === b.id && !x.stoppedAt);
+                return (
+                  <tr key={b.id}>
+                    <td><TokenBadge token={b.token ?? ""} /></td>
+                    <td><div className="font-semibold">{nm.get(b.clientId ?? "") ?? "Client"}</div><div className="body-sm muted">{b.kind === "time_slot" && b.slotStart ? `${fmtTime(b.slotStart)} slot` : "Walk-in"}</div></td>
+                    <td className="t-hide-sm hidden lg:table-cell">{product(b)}</td>
+                    <td className="num">{fmtTime(b.arrivedAt ?? b.createdAt)}</td>
+                    <td>{t ? <SlaTimer startedAt={t.startedAt} dueAt={t.dueAt} /> : <span className="body-sm muted">{minutesAgo(b.arrivedAt ?? b.createdAt)} min</span>}</td>
+                    <td style={{ textAlign: "end" }}><form action={async () => { "use server"; await callBooking(b.id); }}><Button size="sm" variant="secondary">Call</Button></form></td>
+                  </tr>
+                );
+              })}
+              {upcoming.map((b) => (
+                <tr key={b.id}>
+                  <td><TokenBadge token={b.token ?? ""} /></td>
+                  <td><div className="font-semibold">{nm.get(b.clientId ?? "") ?? "Client"}</div><div className="body-sm muted">{b.slotStart ? `${fmtTime(b.slotStart)} slot` : ""} · not arrived</div></td>
+                  <td className="t-hide-sm hidden lg:table-cell">{product(b)}</td>
+                  <td className="t-hide-sm">–</td>
+                  <td><StatusPill tone="neutral">Booked</StatusPill></td>
+                  <td />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
     </div>
   );
 }
@@ -148,7 +181,7 @@ async function Collection({ tenantId }: { tenantId: string }) {
     </Link>
   );
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid items-start gap-4 md:grid-cols-2">
       <Card flush>
         <CardHeader title={`Ready to collect (${ready.length})`} action={<span className="body-sm muted">Tap the tag to open</span>} />
         <div className="list">{ready.length ? ready.map((j) => <Row key={j.id} j={j} />) : <p className="row muted body-sm">Nothing waiting.</p>}</div>
