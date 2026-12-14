@@ -18,7 +18,7 @@ if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
 }
 # Stop any bridge already running from this folder (an old `npm start` window or a previous install).
 Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='cmd.exe'" |
-  Where-Object { $_.CommandLine -and ($_.CommandLine -like "*index.mjs*" -or $_.CommandLine -like "*run-bridge.cmd*") -and $_.CommandLine -like "*$dir*" -or ($_.CommandLine -like "*--env-file=.env index.mjs*") } |
+  Where-Object { $_.CommandLine -like "*index.mjs*" -or $_.CommandLine -like "*run-bridge.cmd*" } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 if ($Uninstall) { Write-Host "Removed '$TaskName'. Start it by hand with: npm start"; exit 0 }
 
