@@ -4,8 +4,10 @@ import { db } from "../db";
 import { jobEvents, jobs } from "../db/schema";
 import { STATUSES, SIDE_STATUSES, type StatusCode } from "../domain/statuses";
 import { enqueueMessage } from "../messaging/outbox";
+import { TEMPLATE_LINK, appUrl, paths } from "../links";
+import { hoursLabel, loadJob, productLabel } from "./context";
 
-type Actor = { type: "staff" | "client" | "brand" | "system"; id?: string };
+export type Actor = { type: "staff" | "client" | "brand" | "system"; id?: string };
 
 /**
  * The single way to change a job's status: updates the job, writes the timeline event,
@@ -18,8 +20,10 @@ export async function transitionJob(opts: {
   actor: Actor;
   note?: string;
   vars?: Record<string, string | number | undefined>;
-  /** Skip the status's default message (e.g. when merging M17 into M18). */
+  /** Skip the status's default message (e.g. internal steps of a desk quick fix). */
   silent?: boolean;
+  /** Extra job fields to set in the same write. */
+  set?: Partial<typeof jobs.$inferInsert>;
 }) {
   const d = db();
   const job = await d.query.jobs.findFirst({ where: eq(jobs.id, opts.jobId) });
@@ -32,6 +36,7 @@ export async function transitionJob(opts: {
     d
       .update(jobs)
       .set({
+        ...opts.set,
         status: opts.to,
         updatedAt: now,
         ...(opts.to === "ready" ? { readyAt: now } : {}),
@@ -50,21 +55,39 @@ export async function transitionJob(opts: {
     }),
   ]);
 
-  if (!opts.silent) {
-    const client = await d.query.clients.findFirst({ where: (c, { eq }) => eq(c.id, job.clientId) });
-    if (client) {
-      for (const code of def.messages) {
-        await enqueueMessage({
-          tenantId: job.tenantId,
-          phone: client.phone,
-          clientId: client.id,
-          jobId: job.id,
-          templateCode: code,
-          language: client.language,
-          vars: { name: client.name ?? "", job: job.number, ...opts.vars },
-        });
-      }
-    }
-  }
+  if (!opts.silent) for (const code of def.messages) await sendJobMessage(job.id, code, opts.vars);
   return { from: job.status, to: opts.to };
+}
+
+/** Queues one template message about a job, filling the standard placeholders. */
+export async function sendJobMessage(jobId: string, code: string, vars?: Record<string, string | number | undefined>, notBefore?: Date) {
+  const ctx = await loadJob({ id: jobId });
+  if (!ctx) return;
+  const base = await appUrl();
+  const linkKind = TEMPLATE_LINK[code] ?? "track";
+  return enqueueMessage({
+    tenantId: ctx.job.tenantId,
+    phone: ctx.client.phone,
+    clientId: ctx.client.id,
+    jobId,
+    templateCode: code,
+    language: ctx.client.language,
+    notBefore,
+    vars: {
+      name: ctx.client.name?.split(" ")[0] ?? "there",
+      job: ctx.job.number,
+      brand: ctx.brand?.name ?? "the brand",
+      product: productLabel(ctx),
+      branch: ctx.branch.name,
+      hours: hoursLabel(ctx.branch.hours),
+      link: `${base}${paths[linkKind](ctx.job.publicToken)}`,
+      ...vars,
+    },
+  });
+}
+
+/** Adds a non-status entry (note, photo, escalation...) to the job timeline. */
+export async function addJobEvent(e: typeof jobEvents.$inferInsert) {
+  const d = db();
+  await d.batch([d.insert(jobEvents).values(e), d.update(jobs).set({ updatedAt: new Date() }).where(eq(jobs.id, e.jobId))]);
 }

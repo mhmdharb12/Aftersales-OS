@@ -227,6 +227,9 @@ export const jobs = sqliteTable(
     supervisorId: text("supervisor_id").references(() => users.id),
     /** Opaque token used in client links (tracking, quote, pay, feedback). */
     publicToken: text("public_token").notNull(),
+    /** Technician's inspection findings; set when sent to the line manager. */
+    findings: text("findings"),
+    findingsAt: integer("findings_at", { mode: "timestamp_ms" }),
     holdReason: text("hold_reason"),
     expectedPartsDate: text("expected_parts_date"),
     readyAt: integer("ready_at", { mode: "timestamp_ms" }),
@@ -336,6 +339,9 @@ export const quotes = sqliteTable("quotes", {
     .notNull()
     .default("draft"),
   rejectionReason: text("rejection_reason"),
+  /** Who built it (technician or line manager) and the accepted total after the client answered. */
+  createdBy: text("created_by").references(() => users.id),
+  approvedTotal: real("approved_total"),
   approvedBy: text("approved_by").references(() => users.id), // line manager approval before sending
   sentAt: integer("sent_at", { mode: "timestamp_ms" }),
   respondedAt: integer("responded_at", { mode: "timestamp_ms" }),
@@ -413,7 +419,7 @@ export const messages = sqliteTable(
     channel: text("channel", { enum: ["beeper", "waba", "manual"] })
       .notNull()
       .default("beeper"),
-    state: text("state", { enum: ["queued", "sending", "sent", "delivered", "read", "failed", "received"] })
+    state: text("state", { enum: ["queued", "sending", "sent", "delivered", "read", "failed", "received", "cancelled"] })
       .notNull()
       .default("queued"),
     externalId: text("external_id"),

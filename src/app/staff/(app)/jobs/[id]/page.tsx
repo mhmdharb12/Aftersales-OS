@@ -1,31 +1,161 @@
-import { and, asc, eq, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { jobEvents, jobs } from "@/lib/db/schema";
+import { escalations, jobEvents, messages, slaTimers, users } from "@/lib/db/schema";
 import { requireStaff } from "@/lib/auth/session";
+import { loadJob } from "@/lib/jobs/context";
+import { latestClaim, latestQuote, quoteLinesOf } from "@/lib/jobs/workflow";
+import { fileUrl } from "@/lib/files";
+import { fmtWhen } from "@/lib/time";
 import { statusDef } from "@/lib/domain/statuses";
-import { ScreenPlaceholder } from "@/components/shell/ScreenPlaceholder";
+import { Card, CardHeader, SlaTimer, StatusPill, WaMessage } from "@/components/ui";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
+import { ActionPanel } from "./ActionPanel";
+
+const PATH_LABEL: Record<string, string> = { A: "Path A · quick fix", B: "Path B · warranty", C: "Path C · paid" };
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const staff = await requireStaff(["advisor", "technician", "supervisor", "comms", "store_manager", "admin"]);
   const { id } = await params;
+  const ctx = await loadJob({ id, tenantId: staff.tenantId });
+  if (!ctx) notFound();
+  const { job, client, device, brand, product, tag } = ctx;
   const d = db();
-  const job = await d.query.jobs.findFirst({
-    where: and(eq(jobs.tenantId, staff.tenantId), or(eq(jobs.id, id), eq(jobs.number, id.toUpperCase()))),
-  });
-  if (!job) notFound();
-  const events = await d.query.jobEvents.findMany({ where: eq(jobEvents.jobId, job.id), orderBy: asc(jobEvents.createdAt) });
+  const [events, msgs, timers, quote, claim, escs] = await Promise.all([
+    d.query.jobEvents.findMany({ where: eq(jobEvents.jobId, job.id), orderBy: desc(jobEvents.createdAt) }),
+    d.query.messages.findMany({ where: eq(messages.jobId, job.id), orderBy: asc(messages.createdAt) }),
+    d.query.slaTimers.findMany({ where: and(eq(slaTimers.jobId, job.id), isNull(slaTimers.stoppedAt)) }),
+    latestQuote(job.id),
+    latestClaim(job.id),
+    d.query.escalations.findMany({ where: and(eq(escalations.jobId, job.id), eq(escalations.state, "open")) }),
+  ]);
+  const lines = quote ? await quoteLinesOf(quote.id) : [];
+  const actorIds = [...new Set(events.map((e) => e.actorId).filter(Boolean) as string[])];
+  const staffNames = new Map(
+    (actorIds.length ? await d.query.users.findMany({ where: inArray(users.id, actorIds) }) : []).map((u) => [u.id, u.name.replace(/\s*\(.*\)$/, "")]),
+  );
+  const photos = events.flatMap((e) => e.fileKeys ?? []).filter((k) => !k.includes("/signature/"));
+  const draftLines = quote && ["draft", "pending_approval"].includes(quote.state)
+    ? lines.map((l) => ({ kind: l.kind, description: l.description, qty: l.qty, unitPrice: l.unitPrice }))
+    : quote?.state === "sent" ? lines.map((l) => ({ kind: l.kind, description: l.description, qty: l.qty, unitPrice: l.unitPrice })) : [];
+
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-5">
       <LiveRefresh />
-      <ScreenPlaceholder title={`Job ${job.number}`} purpose="Job screen: device, triage, findings, photos, quote, actions for my role, timeline." />
-      <p>Status: <strong>{statusDef(job.status).label}</strong></p>
-      <ol className="space-y-1 text-sm">
-        {events.map((e) => (
-          <li key={e.id}>{e.createdAt.toLocaleString("en-GB", { timeZone: "Asia/Dubai" })} · {e.type} {e.toStatus ?? ""} {e.note ?? ""}</li>
+      <Card className="flex flex-wrap items-center gap-4">
+        <div className="flex-1" style={{ minWidth: 240 }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <b className="num h2">{job.number}</b>
+            <StatusPill status={job.status} />
+            {job.triagePath && <StatusPill tone="neutral" dot={false}>{PATH_LABEL[job.triagePath]}</StatusPill>}
+          </div>
+          <div className="mt-1 body-sm muted">
+            {brand?.name} {product?.name}{device?.model ? ` · ${device.model}` : ""} · {client.name ?? client.phone}
+            {tag ? ` · tag ${tag.uid}` : ""}
+          </div>
+        </div>
+        {timers.map((t) => (
+          <div key={t.id} className="flex flex-col items-end gap-1">
+            <span className="body-sm subtle">{t.waitingOn.replace(/_/g, " ")}</span>
+            <SlaTimer startedAt={t.startedAt} dueAt={t.dueAt} />
+          </div>
         ))}
-      </ol>
+      </Card>
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_440px]">
+        <section className="flex min-w-0 flex-col gap-4">
+          <Card>
+            <dl className="kv">
+              <dt>Problem</dt><dd>{job.reportedProblem || "—"}</dd>
+              <dt>Condition</dt><dd>{job.condition || "—"}</dd>
+              <dt>Accessories</dt><dd>{job.accessories?.length ? job.accessories.join(", ") : "None"}</dd>
+              <dt>Serial</dt><dd className="num">{device?.serial || "—"}</dd>
+              <dt>Purchased</dt><dd>{device?.purchaseDate || "—"} {job.underWarranty != null && `(${job.underWarranty ? "in warranty" : "out of warranty"})`}</dd>
+              {job.findings && (<><dt>Findings</dt><dd>{job.findings}</dd></>)}
+              {job.holdReason && job.status === "awaiting_parts" && (<><dt>Waiting for</dt><dd>{job.holdReason}, expected {job.expectedPartsDate}</dd></>)}
+            </dl>
+            {photos.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {photos.map((k, i) => (
+                  <a key={i} href={fileUrl(k)} target="_blank" className="thumb" style={{ width: 84, height: 84 }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={fileUrl(k)} alt="" style={{ width: 84, height: 84, objectFit: "cover" }} />
+                  </a>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          {claim && (
+            <Card>
+              <span className="eyebrow">Warranty claim · {brand?.name}</span>
+              <p className="mt-1"><StatusPill tone={claim.state === "approved" ? "success" : claim.state === "rejected" ? "danger" : "info"}>{claim.state.replace("_", " ")}</StatusPill></p>
+              {claim.reason && <p className="mt-2 body-sm"><b>Brand:</b> {claim.reason}</p>}
+            </Card>
+          )}
+
+          {quote && lines.length > 0 && (
+            <Card flush>
+              <CardHeader title={`Quote · ${quote.state.replace("_", " ")}`} action={quote.approvedTotal != null && <b className="num">{quote.approvedTotal} AED approved</b>} />
+              <table className="t">
+                <tbody>
+                  {lines.map((l) => (
+                    <tr key={l.id}>
+                      <td>{l.description}</td>
+                      <td className="subtle">{l.kind}</td>
+                      <td className="num" style={{ textAlign: "end" }}>{l.qty * l.unitPrice}</td>
+                      <td style={{ width: 90 }}>{l.accepted === true ? <StatusPill tone="success">Yes</StatusPill> : l.accepted === false ? <StatusPill tone="neutral">No</StatusPill> : null}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+
+          <Card flush>
+            <CardHeader title="Timeline" action={<span className="body-sm subtle">● = client sees it</span>} />
+            <div className="list">
+              {events.map((e) => (
+                <div key={e.id} className="row" style={{ minHeight: 48 }}>
+                  <span className="pill pill-plain" style={{ height: 22 }}>{e.type === "status" ? statusDef(e.toStatus as never)?.label ?? e.toStatus : e.type}</span>
+                  <span className="row-main body-sm">
+                    {e.clientVisible ? "● " : ""}{e.note ?? ""}
+                    <span className="subtle"> · {e.actorType === "staff" ? staffNames.get(e.actorId ?? "") ?? "Staff" : e.actorType}</span>
+                  </span>
+                  <span className="tl-time">{fmtWhen(e.createdAt)}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card flush>
+            <CardHeader title={`WhatsApp messages (${msgs.length})`} action={<span className="body-sm subtle">Backup view if delivery lags</span>} />
+            <div className="wa flex flex-col gap-2 p-3" style={{ maxHeight: 420, overflowY: "auto" }}>
+              {msgs.map((m) => (
+                <WaMessage key={m.id} out={m.direction === "out"} time={`${fmtWhen(m.createdAt)} · ${m.direction === "in" ? "received" : m.state}`} code={m.templateCode ?? undefined}>
+                  {m.body}
+                </WaMessage>
+              ))}
+              {msgs.length === 0 && <p className="body-sm muted p-2">No messages yet.</p>}
+            </div>
+          </Card>
+        </section>
+
+        <section>
+          <ActionPanel
+            jobId={job.id}
+            number={job.number}
+            status={job.status}
+            role={staff.role}
+            triagePath={job.triagePath}
+            findings={job.findings}
+            draftLines={draftLines}
+            claim={claim ? { state: claim.state, reason: claim.reason } : null}
+            amountDue={quote?.approvedTotal ?? null}
+            escalations={escs.map((e) => ({ id: e.id, reason: e.reason, note: e.note }))}
+          />
+        </section>
+      </div>
     </div>
   );
 }
