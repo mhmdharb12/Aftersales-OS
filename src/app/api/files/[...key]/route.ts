@@ -6,6 +6,7 @@ import { getClient, getStaff } from "@/lib/auth/session";
 export async function GET(_req: Request, ctx: { params: Promise<{ key: string[] }> }) {
   if (!(await getStaff()) && !(await getClient())) return new Response("unauthorized", { status: 401 });
   const key = (await ctx.params).key.join("/");
+  if (!env().FILES) return new Response("file storage not enabled", { status: 503 });
   const obj = await env().FILES.get(key);
   if (!obj) return new Response("not found", { status: 404 });
   const headers = new Headers();

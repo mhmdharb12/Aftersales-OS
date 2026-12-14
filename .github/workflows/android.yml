@@ -17,7 +17,7 @@ jobs:
         with: { node-version: 24, cache: npm, cache-dependency-path: android/package-lock.json }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: android-actions/setup-android@v3
+      # The ubuntu runner ships with the Android SDK (ANDROID_HOME); Gradle fetches missing platforms itself.
       - run: npm ci
       - run: npx cap sync android
       - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug --no-daemon

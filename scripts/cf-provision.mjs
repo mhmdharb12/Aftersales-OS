@@ -18,8 +18,19 @@ console.log(`D1 ${DB_NAME}: ${db.uuid}`);
 const cfg = readFileSync("wrangler.jsonc", "utf8").replace("00000000-0000-0000-0000-000000000000", db.uuid);
 writeFileSync("wrangler.jsonc", cfg);
 
-const buckets = sh("npx wrangler r2 bucket list");
-if (!buckets.includes(`name:           ${BUCKET}`) && !buckets.match(new RegExp(`\\b${BUCKET}\\b`))) {
+// R2 must be switched on once in the Cloudflare dashboard (R2 Object Storage → Purchase / Enable, free tier).
+// Until then, deploy without the FILES binding so the rest of the app still goes live; uploads return 503.
+let buckets;
+try {
+  buckets = sh("npx wrangler r2 bucket list 2>&1");
+} catch (e) {
+  const out = String(e.stdout ?? "") + String(e.message ?? "");
+  if (!/10042|enable R2/i.test(out)) throw e;
+  console.log("::warning::R2 is not enabled on this Cloudflare account. Deploying without file storage (photos, PDFs). Enable R2 in the dashboard and re-run this workflow.");
+  writeFileSync("wrangler.jsonc", readFileSync("wrangler.jsonc", "utf8").replace(/^\s*"r2_buckets":.*$/m, ""));
+  process.exit(0);
+}
+if (!new RegExp(`\\b${BUCKET}\\b`).test(buckets)) {
   console.log(`Creating R2 bucket ${BUCKET}`);
   sh(`npx wrangler r2 bucket create ${BUCKET}`);
 }
