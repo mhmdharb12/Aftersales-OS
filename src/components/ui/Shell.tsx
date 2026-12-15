@@ -19,7 +19,7 @@ export function Wordmark({ variant = "horizontal", height = 18, sub }: { variant
   return (
     <span className="inline-flex flex-col gap-1.5" style={variant === "stacked" ? { alignItems: "center" } : undefined}>
       {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset, fixed size */}
-      <img className="logo" src={l.src} alt="Jashanmal" height={height} width={Math.round(height * l.ratio)} style={{ height }} />
+      <img className="logo" src={l.src} alt="Jashanmal" height={height} width={Math.round(height * l.ratio)} style={{ height, ...(variant === "stacked" ? { alignSelf: "center", objectPosition: "center" } : null) }} />
       {sub && <span className="wordmark-sub">{sub}</span>}
     </span>
   );

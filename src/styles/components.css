@@ -13,7 +13,7 @@
 .aos a.btn-danger { color: var(--danger); }
 
 /* ---------- Type ---------- */
-.logo { display: block; width: auto; max-width: none; flex: none; user-select: none; -webkit-user-drag: none; }
+.logo { display: block; width: auto; max-width: 100%; flex: none; align-self: flex-start; object-fit: contain; object-position: left center; user-select: none; -webkit-user-drag: none; }
 .wordmark { font-family: var(--font-display); font-weight: 400; letter-spacing: var(--tracking-wordmark); text-transform: uppercase; font-size: 18px; color: var(--brand-ink); white-space: nowrap; }
 .wordmark-sub { font-family: var(--font-body); font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-3); }
 .display { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
