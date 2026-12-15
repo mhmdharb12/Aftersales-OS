@@ -43,12 +43,19 @@ export type Line = { kind: "part" | "labour" | "other"; description: string; qty
  * Technician sends findings, photos and the parts needed to the line manager. The job moves to
  * "Inspection done" (M25); the line manager then decides: covered by warranty, or quote the client.
  */
-export async function submitFindings(s: Staff, jobId: string, findings: string, photoKeys: string[], lines: Line[]) {
+export async function submitFindings(s: Staff, jobId: string, findings: string, photoKeys: string[], lines: Line[], askCover = false) {
   const j = await job(jobId);
   expect(j.status, ["inspecting", "inspected"]);
   must(findings.trim(), "Write what you found.");
   await db().update(jobs).set({ findings: findings.trim(), findingsAt: new Date(), updatedAt: new Date() }).where(eq(jobs.id, jobId));
   await addJobEvent({ jobId, type: "note", actorType: "staff", actorId: s.userId, note: `Findings: ${findings.trim()}`, fileKeys: photoKeys });
+  // The desk already confirmed the fault is covered: free repair starts now, no line manager step,
+  // unless the technician flags that the fault doesn't look covered after all.
+  if (j.status === "inspecting" && j.underWarranty && j.faultCovered === true && !askCover) {
+    await transitionJob({ jobId, to: "inspected", actor: staffActor(s) });
+    await coverByWarranty(s, jobId, lines, "Covered (confirmed at the desk)", true);
+    return;
+  }
   if (lines.length) await createQuote(s, jobId, lines, "pending_approval");
   await transitionJob({ jobId, to: "inspected", actor: staffActor(s), silent: j.status === "inspected" });
   await startTimer({ tenantId: s.tenantId, waitingOn: "supervisor_decision", jobId });
@@ -101,7 +108,7 @@ export async function repairDone(s: Staff, jobId: string, note: string, photoKey
  * and starts right away (M07); the brand claim is filed automatically after QA, so the job never
  * waits for the brand.
  */
-export async function coverByWarranty(s: Staff, jobId: string, lines: Line[], note: string) {
+export async function coverByWarranty(s: Staff, jobId: string, lines: Line[], note: string, byTechnician = false) {
   const j = await job(jobId);
   expect(j.status, ["inspected", "checked_in", "triage"]);
   // The parts list (as the line manager priced it) is kept for the brand claim; the client pays nothing.
@@ -110,8 +117,8 @@ export async function coverByWarranty(s: Staff, jobId: string, lines: Line[], no
     await db().update(quotes).set({ approvedBy: s.userId }).where(eq(quotes.id, q.id));
   }
   await stopTimers({ jobId, waitingOn: "supervisor_decision" });
-  await transitionJob({ jobId, to: "warranty_approved", actor: staffActor(s), note: note || "Covered by warranty", set: { supervisorId: s.userId, faultCovered: true, underWarranty: true } });
-  if (j.technicianId) await notify({ tenantId: s.tenantId, userId: j.technicianId, jobId, kind: "go", title: `${j.number}: covered by warranty, start the repair` });
+  await transitionJob({ jobId, to: "warranty_approved", actor: staffActor(s), note: note || "Covered by warranty", set: { ...(byTechnician ? {} : { supervisorId: s.userId }), faultCovered: true, underWarranty: true } });
+  if (j.technicianId && !byTechnician) await notify({ tenantId: s.tenantId, userId: j.technicianId, jobId, kind: "go", title: `${j.number}: covered by warranty, start the repair` });
 }
 
 /** Files the warranty claim with the brand once a covered repair passes QA. Never blocks the job. */

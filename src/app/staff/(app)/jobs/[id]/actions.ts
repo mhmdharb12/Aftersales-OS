@@ -1,19 +1,22 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
-import type { StaffRole } from "@/lib/domain/roles";
+import { ACTS, type StaffRole } from "@/lib/domain/roles";
 import * as wf from "@/lib/jobs/workflow";
 import { addJobEvent } from "@/lib/jobs/transition";
 
 type Res = { ok: true } | { ok: false; error: string };
 
-const TECH: StaffRole[] = ["technician", "supervisor", "admin"];
-const SUP: StaffRole[] = ["supervisor", "store_manager", "admin"];
-const DESK: StaffRole[] = ["advisor", "supervisor", "store_manager", "admin"];
+// Each step can only be done by its owner (see ACTS); others can view the job.
+const TECH: StaffRole[] = [...ACTS.workshop];
+const SUP: StaffRole[] = [...ACTS.line];
+const DESK: StaffRole[] = [...ACTS.desk];
+const RELEASE: StaffRole[] = [...ACTS.release];
 const ANY: StaffRole[] = ["advisor", "technician", "supervisor", "comms", "store_manager", "admin"];
 
 async function run(roles: StaffRole[], fn: (s: Awaited<ReturnType<typeof requireStaff>>) => Promise<unknown>): Promise<Res> {
-  const s = await requireStaff(roles);
+  const s = await requireStaff();
+  if (!roles.includes(s.role)) return { ok: false, error: "This step belongs to another role. You can view it but not change it." };
   try {
     await fn(s);
   } catch (e) {
@@ -26,10 +29,10 @@ async function run(roles: StaffRole[], fn: (s: Awaited<ReturnType<typeof require
 }
 
 export const startInspection = async (jobId: string) => run(TECH, (s) => wf.startInspection(s, jobId));
-export const submitFindings = async (jobId: string, findings: string, photos: string[], lines: wf.Line[]) => run(TECH, (s) => wf.submitFindings(s, jobId, findings, photos, lines));
+export const submitFindings = async (jobId: string, findings: string, photos: string[], lines: wf.Line[], askCover = false) => run(TECH, (s) => wf.submitFindings(s, jobId, findings, photos, lines, askCover));
 export const askManager = async (jobId: string, question: string) => run(TECH, (s) => wf.askManager(s, jobId, question));
-export const awaitingParts = async (jobId: string, part: string, date: string) => run([...TECH, ...SUP], (s) => wf.awaitingParts(s, jobId, part, date));
-export const startRepair = async (jobId: string) => run([...TECH, "advisor"], (s) => wf.startRepair(s, jobId));
+export const awaitingParts = async (jobId: string, part: string, date: string) => run(TECH, (s) => wf.awaitingParts(s, jobId, part, date));
+export const startRepair = async (jobId: string) => run(TECH, (s) => wf.startRepair(s, jobId));
 export const repairDone = async (jobId: string, note: string, photos: string[]) => run(TECH, (s) => wf.repairDone(s, jobId, note, photos));
 
 export const coverByWarranty = async (jobId: string, lines: wf.Line[], note: string) => run(SUP, (s) => wf.coverByWarranty(s, jobId, lines, note));
@@ -41,7 +44,8 @@ export const notRepairable = async (jobId: string, reason: string) => run(SUP, (
 export const resolveEscalation = async (id: string, note: string) => run(SUP, (s) => wf.resolveEscalation(s, id, note));
 
 export const sendCollectionCode = async (jobId: string) => run(DESK, (s) => wf.sendCollectionCode(s, jobId));
-export const collect = async (jobId: string, code: string | null, override?: string) => run(DESK, (s) => wf.collect(s, jobId, code, override));
+export const collect = async (jobId: string, code: string) => run(DESK, (s) => wf.collect(s, jobId, code));
+export const releaseWithoutCode = async (jobId: string, reason: string) => run(RELEASE, (s) => wf.collect(s, jobId, null, reason));
 export const counterPayment = async (jobId: string) => run(DESK, (s) => wf.recordPayment(jobId, "counter", { type: "staff", id: s.userId }));
 
 export const addNote = async (jobId: string, note: string) =>

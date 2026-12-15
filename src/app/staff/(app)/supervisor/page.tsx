@@ -3,13 +3,12 @@ import { and, eq, inArray } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { claims, escalations } from "@/lib/db/schema";
-import { boardJobs, myNotifications, type BoardJob } from "@/lib/jobs/board";
+import { boardJobs, type BoardJob } from "@/lib/jobs/board";
 import { CLIENT_GROUPS } from "@/lib/domain/statuses";
 import { SlaTimer } from "@/components/ui";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { TagListener } from "@/components/staff/TagListener";
 import { JobCard } from "@/components/staff/JobCard";
-import { NotificationList } from "@/components/staff/Notifications";
 
 export const metadata = { title: "Board" };
 
@@ -29,7 +28,6 @@ export default async function Page() {
     ...all.filter((j) => j.status === "repair_done" || j.status === "quality_check").map((j) => ({ kind: "Run QA", j, text: "Repair done · tap the tag to start" })),
     ...all.filter((j) => escs.some((e) => e.jobId === j.id)).map((j) => ({ kind: "Technician question", tone: "danger" as const, j, text: escs.find((e) => e.jobId === j.id)?.note ?? "" })),
   ];
-  const notes = await myNotifications(s.tenantId, s.userId, "supervisor", 8);
   const lanes = CLIENT_GROUPS.filter((g) => !["booked", "collected"].includes(g.code));
   return (
     <div className="grid items-start gap-4 md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-5">
@@ -42,23 +40,22 @@ export default async function Page() {
           const t = j.timers[0];
           return (
             <Link key={`${j.id}-${i}`} href={`/staff/jobs/${j.id}`} className="card flex flex-col gap-1.5" style={{ textDecoration: "none", padding: 16, borderColor: tone === "danger" ? "#e9b6b2" : i === 0 ? "var(--ink)" : undefined, borderWidth: i === 0 && !tone ? 2 : 1 }}>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="eyebrow" style={{ color: tone === "danger" ? "var(--danger)" : undefined }}>{kind}</span>
                 {t && <SlaTimer startedAt={t.startedAt} dueAt={t.dueAt} />}
               </div>
-              <div className="font-semibold"><span className="num">{j.number}</span> · {j.brandName} {j.productName}</div>
+              <div className="font-semibold" style={{ overflowWrap: "anywhere" }}><span className="num">{j.number}</span> · {j.brandName} {j.productName}</div>
               {text && <div className="body-sm muted line-clamp-2">{text}</div>}
             </Link>
           );
         })}
-        <NotificationList items={notes} />
       </section>
       <section className="min-w-0">
         <div className="flex gap-3 overflow-x-auto pb-2" style={{ scrollSnapType: "x mandatory" }}>
           {lanes.map((g) => {
             const list = all.filter((j) => j.group === g.code);
             return (
-              <div key={g.code} className="lane" style={{ flex: "0 0 190px", scrollSnapAlign: "start" }}>
+              <div key={g.code} className="lane" style={{ flex: "0 0 210px", scrollSnapAlign: "start" }}>
                 <div className="lane-hd"><span className="eyebrow">{g.label}</span><span className="body-sm subtle">{list.length}</span></div>
                 {list.map((j) => <JobCard key={j.id} j={j} />)}
               </div>

@@ -6,15 +6,18 @@ export function JobCard({ j, showStatus = true }: { j: BoardJob; showStatus?: bo
   const t = j.timers[0];
   return (
     <Link href={`/staff/jobs/${j.id}`} className={`jobcard ${j.overdue ? "alert" : ""}`} style={{ textDecoration: "none", color: "inherit" }}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2"><b className="num">{j.number}</b>{j.quickFix && !["ready", "collected"].includes(j.status) && <StatusPill tone="warning" dot={false}>Waiting</StatusPill>}</span>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <b className="num">{j.number}</b>
         {t && <SlaTimer startedAt={t.startedAt} dueAt={t.dueAt} />}
       </div>
-      <div className="body-sm">{j.brandName} {j.productName}</div>
-      <div className="flex items-center justify-between gap-2">
-        <span className="body-sm subtle">{j.clientName}</span>
-        {showStatus && <StatusPill status={j.status} />}
-      </div>
+      <div className="body-sm line-clamp-2">{j.brandName} {j.productName}</div>
+      {j.clientName && <div className="body-sm subtle truncate">{j.clientName}</div>}
+      {(showStatus || (j.quickFix && !["ready", "collected"].includes(j.status))) && (
+        <div className="flex flex-wrap gap-1.5">
+          {showStatus && <StatusPill status={j.status} />}
+          {j.quickFix && !["ready", "collected"].includes(j.status) && <StatusPill tone="warning" dot={false}>Client waiting</StatusPill>}
+        </div>
+      )}
     </Link>
   );
 }

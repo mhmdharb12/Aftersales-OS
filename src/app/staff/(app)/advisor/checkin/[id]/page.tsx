@@ -9,7 +9,8 @@ import { CheckInForm } from "./CheckInForm";
 export const metadata = { title: "Check-in" };
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  const s = await requireStaff(["advisor", "supervisor", "store_manager", "admin"]);
+  // Check-in is the front desk's step; other roles only view the front desk screens.
+  const s = await requireStaff(["advisor", "admin"]);
   const { id } = await params;
   const d = db();
   const booking = id === "new" ? null : await d.query.bookings.findFirst({ where: and(eq(bookings.id, id), eq(bookings.tenantId, s.tenantId)) });

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { bookings, brands, devices, jobEvents, jobs, tags } from "@/lib/db/schema";
 import { requireStaff } from "@/lib/auth/session";
+import { ACTS } from "@/lib/domain/roles";
 import { callToken, markArrived, upsertClient, waitingLine } from "@/lib/queue";
 import { localDate } from "@/lib/time";
 import { nextJobNumber, publicToken } from "@/lib/ids";
@@ -14,7 +15,8 @@ import { sendJobMessage } from "@/lib/jobs/transition";
 import { startTimer } from "@/lib/sla/timers";
 import { notify } from "@/lib/jobs/workflow";
 
-const ADVISOR = ["advisor", "supervisor", "store_manager", "admin"] as const;
+// Only the front desk acts here; line manager and store manager can view the screens (ACTS.desk).
+const ADVISOR = [...ACTS.desk];
 
 export async function callNext() {
   const s = await requireStaff(ADVISOR);
@@ -67,6 +69,7 @@ export type CheckInInput = {
   model?: string;
   serial?: string;
   purchaseDate?: string;
+  warrantyMonths?: number;
   invoiceKeys: string[];
   problem: string;
   accessories: string[];
@@ -132,7 +135,7 @@ export async function checkIn(input: CheckInInput): Promise<{ ok: true; jobId: s
     .values({
       tenantId, clientId, brandId: input.brandId, productTypeId: input.productTypeId || null,
       model: input.model || null, serial: input.serial || null, purchaseDate: input.purchaseDate || null,
-      invoiceFileKey: input.invoiceKeys[0] ?? null,
+      warrantyMonths: input.warrantyMonths ?? null, invoiceFileKey: input.invoiceKeys[0] ?? null,
     })
     .returning();
 
@@ -177,15 +180,6 @@ export async function checkIn(input: CheckInInput): Promise<{ ok: true; jobId: s
 }
 
 /** Brand warranty period check for the triage hint. */
-export async function warrantyHint(brandId: string, purchaseDate: string) {
-  await requireStaff(ADVISOR);
-  const b = await db().query.brands.findFirst({ where: eq(brands.id, brandId) });
-  if (!b || !purchaseDate) return null;
-  const end = new Date(purchaseDate);
-  end.setMonth(end.getMonth() + b.warrantyMonths);
-  return { months: b.warrantyMonths, until: end.toISOString().slice(0, 10), inWarranty: end.getTime() >= Date.now() };
-}
-
 export async function markNoShow(id: string) {
   const s = await requireStaff(ADVISOR);
   await db().update(bookings).set({ state: "no_show" }).where(and(eq(bookings.id, id), eq(bookings.tenantId, s.tenantId), inArray(bookings.state, ["arrived", "called", "serving"])));

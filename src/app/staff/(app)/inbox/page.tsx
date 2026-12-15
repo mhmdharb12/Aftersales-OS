@@ -7,6 +7,7 @@ import { clientGroupOf } from "@/lib/domain/statuses";
 import { isDemo } from "@/lib/sla/timers";
 import { fmtWhen } from "@/lib/time";
 import { ButtonLink, Card, ChatBubble, GroupProgress, SlaTimer, StatusPill, WaText } from "@/components/ui";
+import { canAct } from "@/lib/domain/roles";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { maskPhone } from "@/lib/auth/otp";
 import { Composer } from "./Composer";
@@ -84,7 +85,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             </ChatBubble>
           ))}
         </div>
-        {sel && <Composer phone={sel} jobId={job?.id ?? null} />}
+        {sel && (canAct(s.role, "inbox")
+          ? <Composer phone={sel} jobId={job?.id ?? null} />
+          : <p className="inset body-sm m-3"><b>View only.</b> Replies come from the comms team.</p>)}
       </Card>
 
       <Card className="hidden flex-col gap-3 xl:flex">

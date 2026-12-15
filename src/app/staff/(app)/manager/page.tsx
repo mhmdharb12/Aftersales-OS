@@ -54,7 +54,7 @@ export default async function Page() {
         <Stat label="WhatsApp today" value={outMsgs.filter((m) => m.direction === "out").length} sub={`${outMsgs.filter((m) => m.direction === "in").length} replies in`} />
       </div>
 
-      <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Card flush>
           <CardHeader title="Queue" action={<Link href="/display/queue" className="body-sm">Open display</Link>} />
           <div className="list">
@@ -89,11 +89,13 @@ export default async function Page() {
           <CardHeader title="Live activity" />
           <div className="list">
             {recent.map((e) => (
-              <Link key={e.id} href={`/staff/jobs/${e.jobId}`} className="row" style={{ textDecoration: "none", color: "inherit", minHeight: 48 }}>
-                <b className="num body-sm" style={{ width: 80 }}>{e.number}</b>
-                {e.type === "status" && e.toStatus ? <StatusPill status={e.toStatus as never}>{statusDef(e.toStatus as never)?.label}</StatusPill> : <span className="pill pill-plain" style={{ height: 22 }}>{e.type}</span>}
-                <span className="row-main body-sm truncate">{e.note ?? ""}</span>
-                <span className="tl-time">{fmtWhen(e.createdAt)}</span>
+              <Link key={e.id} href={`/staff/jobs/${e.jobId}`} className="row flex-col" style={{ textDecoration: "none", color: "inherit", minHeight: 48, alignItems: "stretch", gap: 4 }}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <b className="num body-sm">{e.number}</b>
+                  {e.type === "status" && e.toStatus ? <StatusPill status={e.toStatus as never}>{statusDef(e.toStatus as never)?.label}</StatusPill> : <span className="pill pill-plain" style={{ height: 22 }}>{e.type}</span>}
+                  <span className="tl-time ms-auto">{fmtWhen(e.createdAt)}</span>
+                </span>
+                {e.note && <span className="body-sm muted line-clamp-2" style={{ overflowWrap: "anywhere" }}>{e.note}</span>}
               </Link>
             ))}
           </div>
