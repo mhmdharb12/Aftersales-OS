@@ -18,7 +18,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#ffffff" };
+// maximumScale 1 stops phones zooming into a field on focus (which then left the page scrolling sideways).
+export const viewport: Viewport = { width: "device-width", initialScale: 1, maximumScale: 1, viewportFit: "cover", themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   // English only for the demo. Arabic: resolve locale per client/staff, set lang="ar" dir="rtl".

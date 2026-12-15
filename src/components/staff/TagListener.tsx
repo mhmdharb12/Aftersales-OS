@@ -8,15 +8,19 @@ import { resolveTag } from "@/app/staff/(app)/tap/actions";
 export function TagListener() {
   const router = useRouter();
   const [msg, setMsg] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
   useEffect(
     () =>
       onTag(async (uid) => {
+        setOpening(true);
+        setMsg(null);
         const r = await resolveTag(uid);
         if (r.jobId) router.push(`/staff/jobs/${r.jobId}`);
-        else setMsg(`Tag ${uid} isn't linked to an open job.`);
+        else { setOpening(false); setMsg(`Tag ${uid} isn't linked to an open job.`); }
       }),
     [router],
   );
+  if (opening) return <div className="tag-opening" role="status"><div><span className="spinner" /> Opening the job…</div></div>;
   if (!msg) return null;
   return (
     <div className="inset body-sm" role="status" style={{ background: "var(--warning-bg)" }}>

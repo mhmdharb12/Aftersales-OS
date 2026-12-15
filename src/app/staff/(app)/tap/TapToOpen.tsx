@@ -19,7 +19,7 @@ export function TapToOpen() {
   useEffect(() => {
     return onTag(async (uid, scan) => {
       setLastScan(`${scan.source === "nfc" ? "Phone NFC" : "USB reader"} sent: ${scan.raw}`);
-      setMsg(`Tag ${uid}…`);
+      setMsg(`Opening the job for tag ${uid}…`);
       try {
         const r = await resolveTag(uid);
         if (r.jobId) router.push(`/staff/jobs/${r.jobId}`);

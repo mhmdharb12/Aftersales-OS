@@ -17,9 +17,12 @@ export default async function Page() {
   const s = await requireStaff(["technician", "supervisor", "store_manager", "admin"]);
   const all = await boardJobs(s.tenantId);
   const mine = (j: BoardJob) => !j.technicianId || j.technicianId === s.userId;
-  const groups = [
+  // Why a job is ready to repair, so "paid" is obvious at a glance (3.9).
+  const READY: Record<string, string> = { paid: "Paid · start repair", warranty_approved: "Covered · free repair", awaiting_parts: "Waiting for a part" };
+  const groups: { title: string; hint: string | ((j: BoardJob) => string); list: BoardJob[] }[] = [
+    { title: "Fix after QA", hint: "failed QA · fix and send back", list: all.filter((j) => j.status === "qa_failed" && mine(j)) },
     { title: "In my hands", hint: "continue", list: all.filter((j) => ["inspecting", "repairing"].includes(j.status) && j.technicianId === s.userId) },
-    { title: "Ready to repair", hint: "start repair", list: all.filter((j) => ["paid", "warranty_approved", "qa_failed", "awaiting_parts"].includes(j.status) && mine(j)) },
+    { title: "Ready to repair", hint: (j: BoardJob) => READY[j.status] ?? "start repair", list: all.filter((j) => ["paid", "warranty_approved", "awaiting_parts"].includes(j.status) && mine(j)) },
     { title: "To inspect", hint: "inspect", list: all.filter((j) => ["checked_in", "triage", "on_hold"].includes(j.status)) },
     { title: "With the line manager", hint: "waiting for decision", list: all.filter((j) => j.status === "inspected" && j.technicianId === s.userId) },
   ].map((g) => ({ ...g, list: g.list.sort(order) }));
@@ -38,7 +41,7 @@ export default async function Page() {
         {groups.filter((g) => g.list.length).map((g) => (
           <div key={g.title} className="card card-flush">
             <div className="card-hd" style={{ padding: "10px 16px" }}><span className="eyebrow">{g.title}</span><span className="body-sm subtle">{g.list.length}</span></div>
-            <div className="list">{g.list.map((j) => <JobRow key={j.id} j={j} hint={g.hint} />)}</div>
+            <div className="list">{g.list.map((j) => <JobRow key={j.id} j={j} hint={typeof g.hint === "function" ? g.hint(j) : g.hint} />)}</div>
           </div>
         ))}
         {count === 0 && <p className="card body-sm muted">No jobs for you right now. New jobs appear here as the desk checks them in.</p>}

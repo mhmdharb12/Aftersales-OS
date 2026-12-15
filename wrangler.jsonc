@@ -8,6 +8,9 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "aftersales-os" }],
   "observability": { "enabled": true },
+  // Run the Worker next to the D1 database instead of next to the visitor: a page makes many
+  // small queries, and each one crossing continents was what made screens take 2-3 seconds.
+  "placement": { "mode": "smart" },
 
   // Database: Cloudflare D1 (SQLite). Create with `npx wrangler d1 create aftersales-os`
   // and paste the returned id below.

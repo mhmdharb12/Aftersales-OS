@@ -187,6 +187,8 @@ export const bookings = sqliteTable(
     arrivedAt: integer("arrived_at", { mode: "timestamp_ms" }),
     calledAt: integer("called_at", { mode: "timestamp_ms" }),
     calledBy: text("called_by").references(() => users.id),
+    /** Arrival check-ins sent on WhatsApp (5 min before the slot, then at the slot). */
+    arrivalPings: integer("arrival_pings").notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
@@ -309,7 +311,7 @@ export const escalations = sqliteTable("escalations", {
     .notNull()
     .references(() => jobs.id),
   raisedBy: text("raised_by").references(() => users.id),
-  reason: text("reason", { enum: ["needs_approval", "needs_part", "unsure_diagnosis", "other"] }).notNull(),
+  reason: text("reason", { enum: ["needs_approval", "needs_part", "unsure_diagnosis", "not_repairable", "other"] }).notNull(),
   note: text("note"),
   level: text("level", { enum: ["supervisor", "brand"] })
     .notNull()

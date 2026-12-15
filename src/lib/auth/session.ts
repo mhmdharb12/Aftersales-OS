@@ -8,7 +8,7 @@ import type { StaffRole } from "../domain/roles";
 const STAFF_COOKIE = "aos_staff";
 const CLIENT_COOKIE = "aos_client";
 const STAFF_TTL_S = 60 * 60 * 12; // one shift
-const CLIENT_TTL_S = 60 * 60 * 24 * 30; // blueprint: 30 days per phone
+const CLIENT_TTL_S = 60 * 60 * 24 * 365; // a year per phone, so clients rarely need a new code (never on the kiosk)
 
 export interface StaffSession {
   kind: "staff";

@@ -91,7 +91,7 @@ export async function createSlotBooking(opts: {
   const link = `${base}${paths.queue(b.publicToken)}`;
   await enqueueMessage({
     tenantId: opts.tenantId, phone: opts.phone, clientId: opts.clientId, templateCode: "M01", mediaKey: `card:${b.publicToken}`,
-    vars: { name: opts.name.split(" ")[0], date: fmtDay(opts.slotStart), time: fmtTime(opts.slotStart), branch: br.name, token, link },
+    vars: { name: opts.name.split(" ")[0], date: fmtDay(opts.slotStart), time: fmtTime(opts.slotStart), branch: br.name, token, link, calendar: `${base}/api/ics/${b.publicToken}` },
   });
   const map = br.mapUrl ?? link;
   for (const [ms, when] of [[24 * 3600_000, "tomorrow"], [3600_000, "in 1 hour"]] as const) {

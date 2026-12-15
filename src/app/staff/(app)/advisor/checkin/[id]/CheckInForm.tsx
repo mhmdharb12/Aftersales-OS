@@ -1,6 +1,8 @@
 "use client";
+import { titleCase } from "@/lib/text/name";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { DoneDialog, type Done } from "@/components/ui/Dialog";
 import { Button, Card, Choice, Field, Icon, Input, PhoneInput, ScanPrompt, SignaturePad, StatusPill, TokenBadge } from "@/components/ui";
 import { PhotoInput } from "@/components/staff/PhotoInput";
 import { onTag } from "@/lib/device/tag-reader";
@@ -76,6 +78,7 @@ export function CheckInForm({ brands, booking, client, device = null }: {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [step, setStep] = useState(0);
+  const [done, setDone] = useState<Done | null>(null);
   const [maxStep, setMaxStep] = useState(0);
 
   const brand = brands.find((b) => b.id === brandId);
@@ -112,7 +115,7 @@ export function CheckInForm({ brands, booking, client, device = null }: {
         underWarranty: w === "yes", faultCovered: w !== "yes" ? false : c === "unsure" ? null : c === "yes", quickFix: q === "yes", tagUid: uid,
       });
       if (!r.ok) return setError(r.error);
-      router.push(r.next);
+      setDone({ title: `${r.number} created`, text: "The receipt and tracking link are on the client's WhatsApp. Stick the tag on the item and pass it to the workshop.", go: { label: "Back to the queue", href: "/staff/advisor" }, alt: { label: "Open the job", href: r.next } });
     });
 
   // What each step needs before Continue.
@@ -138,6 +141,7 @@ export function CheckInForm({ brands, booking, client, device = null }: {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
+      <DoneDialog done={done} onClose={() => router.push("/staff/advisor")} />
       {/* Steps (canvas A2): any step already reached can be opened again; finished ones keep their tick. */}
       <div className="flex items-center gap-3">
         {booking?.token && <TokenBadge token={booking.token} />}
@@ -163,7 +167,7 @@ export function CheckInForm({ brands, booking, client, device = null }: {
                 {client ? <StatusPill tone="success">Verified by WhatsApp code</StatusPill> : <span className="body-sm muted">Not verified yet: the receipt goes to this number.</span>}
               </div>
             </div>
-            <Field label="Client name"><Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></Field>
+            <Field label="Client name"><Input value={name} onChange={(e) => setName(titleCase(e.target.value))} autoCapitalize="words" autoComplete="off" /></Field>
             {client ? (
               <Field label="Mobile (verified)"><Input value={client.phone} readOnly className="num" /></Field>
             ) : (
@@ -321,6 +325,9 @@ export function CheckInForm({ brands, booking, client, device = null }: {
           <Button size="lg" disabled={pending || !uid || !signature} onClick={submit} className="flex-1 md:flex-none md:min-w-[220px]">
             {pending ? "Saving…" : "Create job + send receipt"}
           </Button>
+        )}
+        {step === 4 && (!uid || !signature) && (
+          <span className="need-hint basis-full">{!uid && !signature ? "Tap the tag and have the client sign." : !uid ? "Tap the tag to link it to this job." : "Have the client sign."}</span>
         )}
       </div>
     </div>

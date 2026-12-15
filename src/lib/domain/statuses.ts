@@ -63,7 +63,7 @@ export const STATUS_CODES = [...STATUSES.map((s) => s.code), ...SIDE_STATUSES.ma
   ...StatusCode[],
 ];
 
-const byCode = new Map<string, { code: string; label: string; group: ClientGroup }>(
+const byCode = new Map<string, { code: string; label: string; group: ClientGroup; clientVisible?: boolean }>(
   [...STATUSES, ...SIDE_STATUSES].map((s) => [s.code, s]),
 );
 export const statusDef = (code: StatusCode) => byCode.get(code)!;

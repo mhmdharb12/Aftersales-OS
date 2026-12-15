@@ -1,4 +1,5 @@
 "use client";
+import { titleCase } from "@/lib/text/name";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Choice, Field, Input, OtpInput, PhoneInput, Segmented } from "@/components/ui";
@@ -156,7 +157,8 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
         {!normPhone ? (
           <>
             <Field label="Mobile number (WhatsApp)" htmlFor="phone">
-              <PhoneInput id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="50 123 4567" autoFocus={!kiosk} />
+              <PhoneInput id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="50 123 4567" autoFocus={!kiosk} enterKeyHint="send"
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (!pending) sendOtp(); } }} />
             </Field>
             <p className="body-sm subtle">We&apos;ll send a code on WhatsApp. Then you&apos;ll see the items you bought from us and their warranty.</p>
           </>
@@ -188,6 +190,8 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
     return null;
   };
   const go = (to: number) => { setError(null); setStep(to); window.scrollTo({ top: 0 }); };
+  // Back to the number screen (on the kiosk: a clean start for the next person).
+  const startOver = () => { if (kiosk) { location.reload(); return; } setMe(null); setStep(1); setError(null); setDeviceId(null); setOther(false); };
   const next = () => { const e = check(); if (e) return setError(e); if (last) submit(); else go(at + 1); };
 
   // Booked for today and now at the door: one tap to check in.
@@ -202,6 +206,7 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
         </div>
         <div className="wizard-foot" style={kiosk ? { background: "var(--surface)" } : undefined}>
           {error && <p className="body-sm order-first basis-full" style={{ color: "var(--danger)" }}>{error}</p>}
+          <Button variant="secondary" size="lg" onClick={startOver}>{kiosk ? "Cancel" : "Back"}</Button>
           <Button size="lg" className="flex-1" disabled={pending} onClick={submit}>{pending ? "Checking in…" : "I'm here"}</Button>
         </div>
       </div>
@@ -217,7 +222,7 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
         <>
           {me.name ? <p className="body-sm muted">Hi {me.name.split(" ")[0]}, which item needs service?</p> : (
             <Field label="Your name" htmlFor="name">
-              <Input id="name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Full name" />
+              <Input id="name" value={name} onChange={(e) => setName(titleCase(e.target.value))} autoCapitalize="words" autoComplete="name" placeholder="Full name" />
             </Field>
           )}
           {me.items.length > 0 && (
@@ -307,7 +312,8 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
       <div className="wizard-foot" style={kiosk ? { background: "var(--surface)" } : undefined}>
         {error && <p className="body-sm order-first basis-full" style={{ color: "var(--danger)" }}>{error}</p>}
         {mode === "book" && slot && last && <p className="body-sm muted order-first basis-full text-center">{dates.find((d) => d.value === date)?.label} · {slots?.find((s) => s.start === slot)?.label}{picked ? ` · ${picked.label}` : brand ? ` · ${brand.name}` : ""}</p>}
-        {at > 1 && <Button variant="secondary" size="lg" onClick={() => go(at - 1)}>Back</Button>}
+        {at > 1 ? <Button variant="secondary" size="lg" onClick={() => go(at - 1)}>Back</Button>
+          : <Button variant="secondary" size="lg" onClick={startOver}>{kiosk ? "Cancel" : "Back"}</Button>}
         <Button size="lg" className="flex-1" disabled={pending} onClick={next}>
           {!last ? "Continue" : pending ? "Sending…" : mode === "book" ? "Book and get my token" : mode === "walkin" ? "Get my token" : "Send request"}
         </Button>

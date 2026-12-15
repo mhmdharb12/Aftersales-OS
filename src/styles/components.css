@@ -275,3 +275,49 @@
 .card { min-width: 0; }
 /* Client's own item in the booking form: name, serial and warranty stacked. */
 .item-choice { flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: start; cursor: pointer; font: inherit; color: inherit; }
+/* Loading placeholders */
+.skel { border-radius: var(--radius-lg, 16px); background: linear-gradient(90deg, #eeece8 0%, #f6f5f2 50%, #eeece8 100%); background-size: 200% 100%; animation: skel 1.2s ease-in-out infinite; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+/* Tag read: instant feedback while the job opens */
+.tag-opening { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgb(20 20 20 / 0.35); }
+.tag-opening > div { background: var(--surface); border-radius: var(--radius-xl); padding: 20px 28px; box-shadow: var(--shadow-3); font-weight: 600; display: flex; gap: 12px; align-items: center; }
+.spinner { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--ink); animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* Phones: 16px text in fields so focusing one never zooms the page; never scroll sideways. */
+@media (max-width: 767px) { .input, .textarea, select.input, .input-group input { font-size: 16px; } }
+html, body { overflow-x: clip; }
+/* Pop-up after a hand-off */
+.dialog-backdrop { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(20 20 20 / 0.45); }
+.dialog { width: 100%; max-width: 400px; background: var(--surface); border-radius: var(--radius-xl); box-shadow: var(--shadow-3); padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; overflow-wrap: anywhere; }
+.dialog-tick { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--success-bg); color: var(--success); }
+/* Parts picker */
+.part-card { background: var(--surface-2, #f6f5f2); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.part-row { display: flex; align-items: center; gap: 8px; }
+.part-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; line-height: 1.25; }
+.stepper-qty { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); flex: none; }
+.stepper-qty button { width: 34px; height: 34px; border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--ink); }
+.stepper-qty .num { min-width: 22px; text-align: center; font-weight: 600; }
+.part-x { width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; font-size: 20px; color: var(--ink-3); cursor: pointer; flex: none; }
+.part-sub { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); color: var(--ink-3); padding-inline-start: 2px; }
+.price-in { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.price-in .input { width: 84px; min-height: 34px; height: 34px; padding: 4px 8px; text-align: end; }
+.part-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.part-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; border: 1px dashed var(--line-strong); border-radius: 999px; background: var(--surface); font: 500 var(--text-sm)/1.2 var(--font-body); color: var(--ink); cursor: pointer; text-align: start; }
+.part-chip.on { border-style: solid; border-color: var(--ink); }
+
+/* Why a button is greyed out (shown under it while something is missing). */
+.need-hint { margin: -4px 0 0; font-size: 13px; color: var(--ink-3, #6b7280); text-align: center; }
+/* Two-line button: main verb on top, detail below. */
+.btn.btn-2l { flex-direction: column; height: auto; min-height: 56px; padding-block: 8px; gap: 0; line-height: 1.2; }
+.btn.btn-2l small { font-size: 13px; font-weight: 500; opacity: .9; }
+
+/* 4.3: compact floating menu: a centred pill, sized to its buttons. */
+.with-fab { --fab-h: 50px; }
+.fab-nav { width: fit-content; max-width: calc(100% - 24px - var(--sa-left) - var(--sa-right)); margin-inline: auto; padding: 4px; border-radius: 18px; inset-block-end: calc(10px + var(--sa-bottom)); }
+.fab-nav a, .fab-nav button { flex: 0 1 64px; width: 64px; height: 42px; gap: 2px; border-radius: 14px; font-size: 10px; }
+.fab-nav svg { width: 19px; height: 19px; }
+.fab-space { height: calc(var(--fab-h) + 20px + var(--sa-bottom)); }
+
+/* Hold the logo 3 s to change a kiosk tablet's screen. Bigger target; the image ignores touches. */
+.hold-exit { display: inline-flex; padding: 8px; margin: -8px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; cursor: default; }
+.hold-exit * { pointer-events: none; -webkit-user-drag: none; }

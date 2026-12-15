@@ -21,12 +21,22 @@ function Bell({ count, onClick, open }: { count: number; onClick: () => void; op
   );
 }
 
+/** Client WhatsApp conversations waiting for a reply: opens the shared inbox. */
+function Messages({ count, on }: { count: number; on: boolean }) {
+  return (
+    <Link href="/staff/inbox" className="icon-btn bell-btn" aria-current={on ? "page" : undefined} title="Client messages" aria-label={`Client messages, ${count} waiting`}>
+      <Icon name="chat" />
+      {count > 0 && <span className="bell-count" style={{ background: "var(--info)" }}>{count > 9 ? "9+" : count}</span>}
+    </Link>
+  );
+}
+
 const noop = () => () => {};
 /** True inside the kiosk tablet app (its user agent ends with JashanmalApp/tablet). */
 export const useTabletApp = () => useSyncExternalStore(noop, () => navigator.userAgent.includes("JashanmalApp/tablet"), () => false);
 
-export function StaffNav({ sections, home, roleLabel, name, canTap, alerts, children }: {
-  sections: Section[]; home: string; roleLabel: string; name: string; canTap: boolean; alerts: Alert[]; children: React.ReactNode;
+export function StaffNav({ sections, home, roleLabel, name, canTap, alerts, messages, children }: {
+  sections: Section[]; home: string; roleLabel: string; name: string; canTap: boolean; alerts: Alert[]; messages: number | null; children: React.ReactNode;
 }) {
   const path = usePathname();
   const router = useRouter();
@@ -51,7 +61,7 @@ export function StaffNav({ sections, home, roleLabel, name, canTap, alerts, chil
   // A job or the tap screen belongs to the person's own area, so that tab stays lit there.
   const active = sections.find((s) => path === s.href || path.startsWith(`${s.href}/`))?.href ?? (path.startsWith("/staff/jobs") ? home : null);
   const onTap = path === "/staff/tap";
-  const isRoot = sections.some((s) => s.href === path) || onTap;
+  const isRoot = sections.some((s) => s.href === path) || onTap || path === "/staff/inbox";
   const initials = name.replace(/\(.*\)/, "").trim().split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
   const cur = (on: boolean) => (on ? ("page" as const) : undefined);
 
@@ -66,7 +76,7 @@ export function StaffNav({ sections, home, roleLabel, name, canTap, alerts, chil
         <div className="hidden md:block">
           <div className="appbar">
             <Link href={home} style={{ textDecoration: "none" }} aria-label="Home"><Wordmark variant="mark" height={32} /></Link>
-            <span className="hidden xl:contents"><span className="role-chip">{roleLabel}</span></span>
+            {sections.length > 1 && <span className="hidden xl:contents"><span className="role-chip">{roleLabel}</span></span>}
             {sections.length > 1 && (
               <nav className="seg" aria-label="Areas">
                 {sections.map((s) => (
@@ -78,6 +88,7 @@ export function StaffNav({ sections, home, roleLabel, name, canTap, alerts, chil
             )}
             {sections.length === 1 && <span className="role-chip">{roleLabel}</span>}
             <span className="spacer" />
+            {messages !== null && <Messages count={messages} on={path.startsWith("/staff/inbox")} />}
             <Bell count={alerts.length} open={bell} onClick={() => setBell(true)} />
             {canTap && (
               <Link href="/staff/tap" className="icon-btn" aria-current={cur(onTap)} title="Tap a tag" aria-label="Tap a tag"><Icon name="tap" /></Link>
@@ -93,6 +104,7 @@ export function StaffNav({ sections, home, roleLabel, name, canTap, alerts, chil
             )}
             <span className="flex min-w-0 items-center gap-2">
               <span className="role-chip truncate" style={{ height: 28, fontSize: 12 }}>{roleLabel}</span>
+              {messages !== null && <Messages count={messages} on={path.startsWith("/staff/inbox")} />}
               <Bell count={alerts.length} open={bell} onClick={() => setBell(true)} />
             </span>
           </div>
