@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans_Arabic, Inter, Jost } from "next/font/google";
+import { IBM_Plex_Sans_Arabic, Inter, Montserrat } from "next/font/google";
 import "./globals.css";
 
-// Placeholder families; the UI/UX work picks the final ones. Keep the CSS variable names.
+// Jashanmal's brand face is Gotham (paid); Montserrat stands in for headings, Inter for dense UI text.
 const sans = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
-const display = Jost({ subsets: ["latin"], variable: "--font-jost", display: "swap" });
+const display = Montserrat({ subsets: ["latin"], variable: "--font-heading", display: "swap" });
 const arabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic"],
   weight: ["400", "500", "600", "700"],

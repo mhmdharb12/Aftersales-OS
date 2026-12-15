@@ -33,7 +33,7 @@ export default async function Page({ params }: { params: Promise<{ kind: string;
   return (
     <main className="mx-auto max-w-2xl bg-white p-8 print:p-0" style={{ color: "#141414" }}>
       <div className="flex items-start justify-between border-b border-line pb-6">
-        <Wordmark sub={`Service Center · ${ctx.branch.name}`} size={22} />
+        <Wordmark sub={`Service Center · ${ctx.branch.name}`} height={20} />
         <div className="text-right body-sm">
           <div className="h3">{kind === "quote" ? "Repair quote" : "Payment receipt"}</div>
           <div className="num">{ctx.job.number}</div>
