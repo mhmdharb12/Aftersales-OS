@@ -23,10 +23,10 @@ export function DeviceSetup() {
   }, [saved, change]);
   const pick = (href: string) => { localStorage.setItem(KEY, href); setGoing(true); location.replace(href); };
 
-  if ((saved && !change) || going) return <main className="grid min-h-dvh place-items-center"><Wordmark size={22} /></main>;
+  if ((saved && !change) || going) return <main className="grid min-h-dvh place-items-center"><Wordmark variant="stacked" height={140} /></main>;
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-5 px-5 py-6" style={{ paddingTop: "calc(24px + var(--sa-top))" }}>
-      <Wordmark sub="Set up this tablet" size={20} />
+      <Wordmark sub="Set up this tablet" height={18} />
       <div>
         <h1 className="h2">What should this tablet show?</h1>
         <p className="body-sm muted mt-1">It opens this screen every time it starts. To change it later, hold the Jashanmal logo for 3 seconds (staff screens: tap your initials, then &quot;Switch this tablet&apos;s screen&quot;).</p>

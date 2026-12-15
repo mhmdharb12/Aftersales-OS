@@ -10,7 +10,7 @@ export const metadata = { title: "Download the apps" };
 export default function Page() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-5 pb-8" style={{ paddingTop: "calc(32px + var(--sa-top))" }}>
-      <Wordmark sub="Aftersales OS" size={20} />
+      <Wordmark sub="Aftersales OS" height={18} />
       <h1 className="h2">Download the apps</h1>
       <div className="card flex flex-col gap-3">
         <span className="eyebrow">Staff phones</span>

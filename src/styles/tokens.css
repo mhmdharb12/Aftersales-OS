@@ -9,10 +9,14 @@
 */
 :root {
   /* ---------- Brand (tenant-overridable) ---------- */
-  --brand-ink: #141414;          /* Jashanmal wordmark black */
+  /* Jashanmal Brand Identity Guidelines (Jan 2020), RGB values for screen. */
+  --brand-ink: #001d55;          /* navy, Pantone 2757C */
   --brand-paper: #ffffff;
-  --brand-accent: #1f3a5f;       /* Jashanmal blue (assumed from the "Blue J" mark; confirm hex) */
-  --brand-accent-soft: #e8edf4;
+  --brand-accent: #001d55;       /* navy, Pantone 2757C */
+  --brand-accent-rgb: 0 29 85;   /* same navy, for rgb(var(--brand-accent-rgb) / a) */
+  --brand-accent-soft: #e6eaf2;  /* light navy tint (near the brand's digital accent #b1bfd1) */
+  --brand-gold: #8a6339;         /* gold, Pantone 8580C: sparing highlights only */
+  --brand-gold-light: #a2865c;   /* light gold / foil */
   --brand-name: "JASHANMAL";
 
   /* ---------- Neutrals ---------- */
@@ -32,7 +36,7 @@
   --warning: #8a5200;  --warning-bg: #fff1d6;
   --danger:  #b3261e;  --danger-bg:  #fbe7e5;
   --info:    #1f4e8c;  --info-bg:    #e6eef8;
-  --focus: #1f3a5f;
+  --focus: var(--brand-accent);
 
   /* ---------- Client status groups (7) ---------- */
   --st-booked: #474644;      --st-booked-bg: #eeece8;
@@ -58,7 +62,7 @@
   /* ---------- Type ---------- */
   /* --font-sans, --font-jost, --font-arabic come from next/font in layout.tsx; fallbacks keep static pages working. */
   --font-body: var(--font-sans, "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
-  --font-display: var(--font-jost, "Jost", "Futura", "Century Gothic", system-ui, sans-serif);
+  --font-display: var(--font-heading, "Gotham", "Montserrat", system-ui, sans-serif); /* brand face is Gotham; Montserrat stands in */
   --font-body-ar: var(--font-arabic, "IBM Plex Sans Arabic", "Noto Sans Arabic", system-ui, sans-serif);
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 

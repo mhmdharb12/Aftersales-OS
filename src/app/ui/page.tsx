@@ -13,7 +13,7 @@ export default function UiKitPage() {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
       <div className="flex items-end justify-between border-b border-line pb-6">
-        <Wordmark sub="Aftersales OS · UI kit" size={24} />
+        <Wordmark sub="Aftersales OS · UI kit" height={24} />
         <a className="body-sm" href="https://claude.ai/artifact/CYs2qasr3uR44KxYfF47vY">Open the design canvas</a>
       </div>
 

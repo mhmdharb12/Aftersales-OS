@@ -65,7 +65,7 @@ export function StaffNav({ sections, home, roleLabel, name, canTap, alerts, chil
         {/* Tablet and desktop */}
         <div className="hidden md:block">
           <div className="appbar">
-            <Link href={home} style={{ textDecoration: "none" }}><Wordmark /></Link>
+            <Link href={home} style={{ textDecoration: "none" }} aria-label="Home"><Wordmark variant="mark" height={32} /></Link>
             <span className="hidden xl:contents"><span className="role-chip">{roleLabel}</span></span>
             {sections.length > 1 && (
               <nav className="seg" aria-label="Areas">
@@ -88,7 +88,7 @@ export function StaffNav({ sections, home, roleLabel, name, canTap, alerts, chil
         {/* Phone */}
         <div className="md:hidden">
           <div className="phone-top">
-            {isRoot ? <Wordmark /> : (
+            {isRoot ? <Wordmark variant="mark" height={28} /> : (
               <button type="button" className="icon-btn" style={{ border: 0 }} onClick={() => router.back()} aria-label="Back"><Icon name="back" /></button>
             )}
             <span className="flex min-w-0 items-center gap-2">
