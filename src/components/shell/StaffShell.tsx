@@ -6,6 +6,7 @@ import { StaffNav, type Section } from "./StaffNav";
 /** Short, icon-backed names for each staff area (fit a phone's floating menu and an 8.7" tablet bar). */
 const SECTIONS: Section[] = [
   { href: "/staff/advisor", label: "Front desk", icon: "desk" },
+  { href: "/staff/sales", label: "Sales", icon: "receipt" },
   { href: "/staff/technician", label: "Workshop", icon: "wrench" },
   { href: "/staff/supervisor", label: "Board", icon: "board" },
   { href: "/staff/inbox", label: "Inbox", icon: "inbox" },

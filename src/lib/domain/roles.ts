@@ -1,5 +1,6 @@
 export const STAFF_ROLES = [
   { code: "advisor", label: "Service advisor", home: "/staff/advisor" },
+  { code: "sales", label: "Sales counter", home: "/staff/sales" },
   { code: "technician", label: "Technician", home: "/staff/technician" },
   { code: "supervisor", label: "Line manager", home: "/staff/supervisor" },
   { code: "comms", label: "Comms team", home: "/staff/inbox" },
@@ -20,6 +21,7 @@ export const ROLE_ACCESS: Record<string, StaffRole[]> = {
   "/staff/inbox": ["comms", "supervisor", "store_manager", "admin"],
   "/staff/manager": ["store_manager", "admin"],
   "/staff/brand": ["brand", "admin"],
+  "/staff/sales": ["sales", "store_manager", "admin"],
   "/staff/jobs": ["advisor", "technician", "supervisor", "comms", "store_manager", "admin"],
 };
 
@@ -35,10 +37,11 @@ export const ACTS = {
   release: ["supervisor", "store_manager", "admin"],
   manager: ["store_manager", "admin"],
   brand: ["brand", "admin"],
+  sales: ["sales", "admin"],
 } as const satisfies Record<string, readonly StaffRole[]>;
 export type ActArea = keyof typeof ACTS;
 export const canAct = (role: string, area: ActArea) => (ACTS[area] as readonly string[]).includes(role);
 export const AREA_OWNER: Record<ActArea, string> = {
   desk: "the service advisor", workshop: "the technician", line: "the line manager", inbox: "the comms team",
-  release: "the line manager", manager: "the store manager", brand: "the brand principal",
+  release: "the line manager", manager: "the store manager", brand: "the brand principal", sales: "the sales counter",
 };

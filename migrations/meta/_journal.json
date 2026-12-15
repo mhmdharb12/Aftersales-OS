@@ -43,6 +43,13 @@
       "when": 1797318471007,
       "tag": "0005_device_warranty",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797321742133,
+      "tag": "0006_purchase_registration",
+      "breakpoints": true
     }
   ]
 }

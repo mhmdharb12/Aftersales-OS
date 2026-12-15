@@ -61,6 +61,7 @@ export async function createSlotBooking(opts: {
   slotStart: Date;
   brandId?: string;
   productTypeId?: string;
+  deviceId?: string;
   notes?: string;
 }) {
   const d = db();
@@ -82,6 +83,7 @@ export async function createSlotBooking(opts: {
       publicToken: publicToken(),
       brandId: opts.brandId || null,
       productTypeId: opts.productTypeId || null,
+      deviceId: opts.deviceId || null,
       notes: opts.notes || null,
     })
     .returning();
@@ -107,7 +109,7 @@ export async function createSlotBooking(opts: {
  * Arrival (scene 2/3): a time-slot client with a booking today is marked arrived; anyone else gets a WI token.
  * Either way M03 goes out with the QR link.
  */
-export async function arriveOrWalkIn(opts: { tenantId: string; clientId: string; phone: string; name: string; brandId?: string; productTypeId?: string; notes?: string }) {
+export async function arriveOrWalkIn(opts: { tenantId: string; clientId: string; phone: string; name: string; brandId?: string; productTypeId?: string; deviceId?: string; notes?: string }) {
   const d = db();
   const br = await mainBranch(opts.tenantId);
   const today = localDate();
@@ -123,7 +125,7 @@ export async function arriveOrWalkIn(opts: { tenantId: string; clientId: string;
       .values({
         tenantId: opts.tenantId, branchId: br.id, clientId: opts.clientId, kind: "walk_in", token, serviceDate: today,
         state: "arrived", arrivedAt: new Date(), publicToken: publicToken(),
-        brandId: opts.brandId || null, productTypeId: opts.productTypeId || null, notes: opts.notes || null,
+        brandId: opts.brandId || null, productTypeId: opts.productTypeId || null, deviceId: opts.deviceId || null, notes: opts.notes || null,
       })
       .returning();
   } else return b; // already queued: don't send M03 twice
