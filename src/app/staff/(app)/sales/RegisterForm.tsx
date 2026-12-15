@@ -1,4 +1,5 @@
 "use client";
+import { cue } from "@/lib/feedback/cue";
 import { titleCase } from "@/lib/text/name";
 import { useState, useTransition } from "react";
 import { Button, Card, Choice, Field, Icon, Input, PhoneInput, StatusPill } from "@/components/ui";
@@ -50,7 +51,8 @@ export function RegisterForm({ brands }: { brands: BrandOpt[] }) {
     start(async () => {
       setError(null);
       const r = await registerPurchase({ phone, name, brandId, productTypeId, model, serial, invoiceNumber, purchaseDate, warrantyYears: years ?? brandYears, invoiceKeys });
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) { cue("error"); return setError(r.error); }
+      cue("done");
       setDone({ item: `${brand?.name ?? ""} ${model || brand?.products.find((p) => p.id === productTypeId)?.name || ""}`.trim(), until: r.until });
     });
 

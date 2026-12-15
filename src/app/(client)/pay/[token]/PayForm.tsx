@@ -1,4 +1,5 @@
 "use client";
+import { cue } from "@/lib/feedback/cue";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Field, Input } from "@/components/ui";
@@ -12,7 +13,7 @@ export function PayForm({ token, amount }: { token: string; amount: number }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
-    <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); start(async () => { const r = await fakePay(token); if (r.ok) router.push(r.next); else setError(r.error); }); }}>
+    <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); start(async () => { const r = await fakePay(token); if (r.ok) { cue("done"); router.push(r.next); } else { cue("error"); setError(r.error); } }); }}>
       <Field label="Card number"><Input value={card} onChange={(e) => setCard(e.target.value)} inputMode="numeric" className="num" /></Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Expiry"><Input value={exp} onChange={(e) => setExp(e.target.value)} className="num" /></Field>

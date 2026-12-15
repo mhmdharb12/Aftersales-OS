@@ -1,4 +1,5 @@
 "use client";
+import { cue } from "@/lib/feedback/cue";
 import { titleCase } from "@/lib/text/name";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -71,7 +72,7 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
     start(async () => {
       setError(null);
       const r = await sendCode(phone, kiosk);
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) { cue("error"); return setError(r.error); }
       if (r.verified) return signedIn(r.profile);
       setNormPhone(r.phone);
     });
@@ -80,7 +81,7 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
     start(async () => {
       setError(null);
       const r = await confirmCode(normPhone!, v, kiosk);
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) { cue("error"); return setError(r.error); }
       signedIn(r.profile);
     });
 
@@ -94,10 +95,12 @@ export function Intake({ mode: initial, brands, dates, kiosk = false, allowModes
         : mode === "walkin" ? await joinQueue({ ...base, kiosk })
         : await requestHomeVisit({ ...base, address, preferredDate: date, underWarranty: picked?.inWarranty ?? (warranty === "unsure" ? undefined : warranty === "yes") });
       if (!r.ok) {
+        cue("error");
         setError(r.error);
         if (r.needCode) { setMe(null); setStep(1); }
         return;
       }
+      cue("done");
       if ("token" in r && r.token && !kiosk) router.push(`/q/${r.token}`);
       else setDone(true);
     });

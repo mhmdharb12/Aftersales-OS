@@ -10,6 +10,7 @@ import { Button, ButtonLink, Card, CardHeader, SlaTimer, StatusPill, TokenBadge 
 import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { TagListener } from "@/components/staff/TagListener";
 import { AdvisorScan } from "./AdvisorScan";
+import { CueOnChange, CueOnIncrease } from "@/components/feedback/Cues";
 import { callBooking, callNext, markNoShow } from "./actions";
 
 export const metadata = { title: "Advisor" };
@@ -73,6 +74,9 @@ async function Queue({ tenantId }: { tenantId: string }) {
 
   return (
     <div className="grid items-start gap-4 md:grid-cols-[320px_1fr] lg:grid-cols-[360px_1fr] lg:gap-5">
+      {/* A token called (or recalled) at the desk: call chime. A new client joining the line: soft alert. */}
+      <CueOnChange value={current ? `${current.id}:${current.calledAt?.getTime() ?? 0}` : null} kind="call" />
+      <CueOnIncrease count={line.length} kind="alert" />
       <section className="flex flex-col gap-3">
         {current ? (
           <div className="card flex flex-col gap-3" style={{ border: "2px solid var(--ink)" }}>

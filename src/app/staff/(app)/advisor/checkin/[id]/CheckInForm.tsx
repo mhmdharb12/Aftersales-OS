@@ -6,6 +6,7 @@ import { DoneDialog, type Done } from "@/components/ui/Dialog";
 import { Button, Card, Choice, Field, Icon, Input, PhoneInput, ScanPrompt, SignaturePad, StatusPill, TokenBadge } from "@/components/ui";
 import { PhotoInput } from "@/components/staff/PhotoInput";
 import { onTag } from "@/lib/device/tag-reader";
+import { cue } from "@/lib/feedback/cue";
 import type { BrandOpt } from "@/app/(client)/_lib/Intake";
 import { localDate } from "@/lib/time";
 import { checkIn, checkTag } from "../../actions";
@@ -98,8 +99,9 @@ export function CheckInForm({ brands, booking, client, device = null }: {
   // Check each tapped tag at once: a tag that is still on an open job is refused before the job is created.
   const tryTag = (raw: string) =>
     checkTag(raw).then((r) => {
-      if (r.ok) { setUid(r.uid); setTagError(null); }
-      else { setUid(null); setTagError(r.error); }
+      // Distinct sounds: free tag (ready) vs tag still on another job (low double buzz).
+      if (r.ok) { cue("success"); setUid(r.uid); setTagError(null); }
+      else { cue("used"); setUid(null); setTagError(r.error); }
     });
   // Listen for the tag (USB reader on the tablet, or phone NFC) on the last step until a free tag is read.
   useEffect(() => (step === 4 && !uid ? onTag((u) => { void tryTag(u); }) : undefined), [step, uid]);
@@ -114,7 +116,8 @@ export function CheckInForm({ brands, booking, client, device = null }: {
         deviceId: device?.id, name, brandId, productTypeId, model, serial, purchaseDate: noProof ? "" : purchaseDate, warrantyMonths: noProof ? undefined : months, invoiceKeys, problem, accessories, condition, photoKeys, signature,
         underWarranty: w === "yes", faultCovered: w !== "yes" ? false : c === "unsure" ? null : c === "yes", quickFix: q === "yes", tagUid: uid,
       });
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) { cue("error"); return setError(r.error); }
+      cue("done");
       setDone({ title: `${r.number} created`, text: "The receipt and tracking link are on the client's WhatsApp. Stick the tag on the item and pass it to the workshop.", go: { label: "Back to the queue", href: "/staff/advisor" }, alt: { label: "Open the job", href: r.next } });
     });
 

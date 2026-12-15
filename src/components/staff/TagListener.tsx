@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { onTag } from "@/lib/device/tag-reader";
 import { resolveTag } from "@/app/staff/(app)/tap/actions";
+import { cue } from "@/lib/feedback/cue";
 
 /** Mounted on staff home screens: tapping a paired tag anywhere opens its job. */
 export function TagListener() {
@@ -12,11 +13,12 @@ export function TagListener() {
   useEffect(
     () =>
       onTag(async (uid) => {
+        cue("scan");
         setOpening(true);
         setMsg(null);
         const r = await resolveTag(uid);
         if (r.jobId) router.push(`/staff/jobs/${r.jobId}`);
-        else { setOpening(false); setMsg(`Tag ${uid} isn't linked to an open job.`); }
+        else { cue("error"); setOpening(false); setMsg(`Tag ${uid} isn't linked to an open job.`); }
       }),
     [router],
   );

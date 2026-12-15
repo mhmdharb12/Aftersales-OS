@@ -9,7 +9,7 @@ export function Composer({ phone, jobId }: { phone: string; jobId: string | null
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [text, setText] = useState("");
   return (
-    <form className="flex flex-col gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); act(() => (mode === "reply" ? reply(phone, jobId, text) : note(jobId!, text)), () => setText("")); }}>
+    <form className="flex flex-col gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); act(() => (mode === "reply" ? reply(phone, jobId, text) : note(jobId!, text)), () => setText(""), "success"); }}>
       {jobId && <Segmented value={mode} onChange={setMode} options={[{ value: "reply", label: "Reply on WhatsApp" }, { value: "note", label: "Internal note" }]} />}
       <div className="flex gap-2">
         <textarea className="textarea" rows={2} value={text} onChange={(e) => setText(e.target.value)}

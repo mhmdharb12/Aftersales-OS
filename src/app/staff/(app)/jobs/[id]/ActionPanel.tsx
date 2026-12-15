@@ -113,7 +113,7 @@ function TechBlock(p: PanelData) {
     body = (
       <>
         {p.quickFix && <p className="body-sm"><StatusPill tone="warning">Client waiting</StatusPill> Quick fix: the client is waiting on site.</p>}
-        <Button size="lg" block disabled={pending} onClick={() => act(() => A.startInspection(p.jobId))}>Start inspection</Button>
+        <Button size="lg" block disabled={pending} onClick={() => act(() => A.startInspection(p.jobId), undefined, "start")}>Start inspection</Button>
       </>
     );
   } else if (s === "inspecting") {
@@ -130,7 +130,7 @@ function TechBlock(p: PanelData) {
         )}
         <Button size="lg" block disabled={pending || !findings.trim()} onClick={() => act(() => A.submitFindings(p.jobId, findings, photos, lines, askCover), () => setDone(deskCovered && !askCover
           ? { title: "Free repair can start", text: `${p.number} is covered by warranty. Start the repair when you're ready.`, go: { label: "Tap the next tag", href: "/staff/technician" } }
-          : { title: "Sent to the line manager", text: `${p.number} is now "Inspection done" and the client has been told. You'll get an alert when it's cleared for repair.`, go: { label: "Tap the next tag", href: "/staff/technician" } }))}>
+          : { title: "Sent to the line manager", text: `${p.number} is now "Inspection done" and the client has been told. You'll get an alert when it's cleared for repair.`, go: { label: "Tap the next tag", href: "/staff/technician" } }), "done")}>
           {deskCovered && !askCover ? "Done · start the free repair" : "Send to line manager"}
         </Button>
         {!findings.trim() && <Need>Write your findings first.</Need>}
@@ -148,7 +148,7 @@ function TechBlock(p: PanelData) {
         </div>
         <Field label="What you fixed"><textarea className="textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Re-seated the wheel, tested again" /></Field>
         <Field label="Photos"><PhotoInput jobId={p.jobId} value={photos} onChange={setPhotos} /></Field>
-        <Button size="lg" variant="success" block disabled={pending || !note.trim()} onClick={() => act(() => A.repairDone(p.jobId, note, photos), () => setDone({ title: "Back to quality check", text: `The line manager checks ${p.number} again. The client isn't messaged twice.`, go: { label: "Tap the next tag", href: "/staff/technician" } }))}>Fixed · send back to QA</Button>
+        <Button size="lg" variant="success" block disabled={pending || !note.trim()} onClick={() => act(() => A.repairDone(p.jobId, note, photos), () => setDone({ title: "Back to quality check", text: `The line manager checks ${p.number} again. The client isn't messaged twice.`, go: { label: "Tap the next tag", href: "/staff/technician" } }), "done")}>Fixed · send back to QA</Button>
         {!note.trim() && <Need>Write what you fixed.</Need>}
       </>
     );
@@ -158,14 +158,14 @@ function TechBlock(p: PanelData) {
       <>
         {s === "awaiting_parts" && <p className="body-sm muted">Paused, waiting for a part. Start the repair when it arrives.</p>}
         <PartsToFit parts={p.repairParts} />
-        <Button size="lg" block disabled={pending} onClick={() => act(() => A.startRepair(p.jobId))}>{s === "awaiting_parts" ? "Part arrived · start repair" : "Start repair"}</Button>
+        <Button size="lg" block disabled={pending} onClick={() => act(() => A.startRepair(p.jobId), undefined, "start")}>{s === "awaiting_parts" ? "Part arrived · start repair" : "Start repair"}</Button>
         {s !== "awaiting_parts" && (
           <details className="inset">
             <summary className="body-sm font-semibold">Waiting for a part?</summary>
             <div className="mt-3 flex flex-col gap-2">
               <Input value={part} onChange={(e) => setPart(e.target.value)} placeholder="Part, e.g. wheel assembly" />
               <Field label="Expected on"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-              <Button variant="secondary" block disabled={pending || !part || !date} onClick={() => act(() => A.awaitingParts(p.jobId, part, date))}>Pause: waiting for this part</Button>
+              <Button variant="secondary" block disabled={pending || !part || !date} onClick={() => act(() => A.awaitingParts(p.jobId, part, date), undefined, "success")}>Pause: waiting for this part</Button>
               {(!part || !date) && <Need>Add the part and the expected date.</Need>}
               <span className="body-sm subtle">The client is told the expected date on WhatsApp.</span>
             </div>
@@ -180,7 +180,7 @@ function TechBlock(p: PanelData) {
         <PartsToFit parts={p.repairParts} />
         <Field label="Repair notes"><textarea className="textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you did" /></Field>
         <Field label="After photos"><PhotoInput jobId={p.jobId} value={photos} onChange={setPhotos} /></Field>
-        <Button size="lg" variant="success" block disabled={pending} onClick={() => act(() => A.repairDone(p.jobId, note, photos), () => setDone({ title: "Sent for quality check", text: `The line manager checks ${p.number} next. If it fails, it comes back to you.`, go: { label: "Tap the next tag", href: "/staff/technician" } }))}>Repair done</Button>
+        <Button size="lg" variant="success" block disabled={pending} onClick={() => act(() => A.repairDone(p.jobId, note, photos), () => setDone({ title: "Sent for quality check", text: `The line manager checks ${p.number} next. If it fails, it comes back to you.`, go: { label: "Tap the next tag", href: "/staff/technician" } }), "done")}>Repair done</Button>
       </>
     );
   } else if (s === "repair_done" || s === "quality_check") {
@@ -211,7 +211,7 @@ function TechBlock(p: PanelData) {
           <div className="mt-3 flex flex-col gap-2">
             <textarea className="textarea" rows={2} value={nr} onChange={(e) => setNr(e.target.value)} placeholder="Why, e.g. Shell cracked through, no replacement part for this model" />
             <span className="body-sm subtle">The line manager approves it first. Then the client is told this reason.</span>
-            <Button variant="secondary" block disabled={pending || !nr.trim()} onClick={() => act(() => A.proposeNotRepairable(p.jobId, nr), () => setDone({ title: "Sent to the line manager", text: `Once they approve, ${p.number} goes back to the client at no charge.`, go: { label: "Tap the next tag", href: "/staff/technician" } }))}>Send: not repairable</Button>
+            <Button variant="secondary" block disabled={pending || !nr.trim()} onClick={() => act(() => A.proposeNotRepairable(p.jobId, nr), () => setDone({ title: "Sent to the line manager", text: `Once they approve, ${p.number} goes back to the client at no charge.`, go: { label: "Tap the next tag", href: "/staff/technician" } }), "success")}>Send: not repairable</Button>
             {!nr.trim() && <Need>Write the reason.</Need>}
           </div>
         </details>
@@ -222,7 +222,7 @@ function TechBlock(p: PanelData) {
             <summary className="body-sm font-semibold">Ask the line manager</summary>
             <div className="mt-3 flex flex-col gap-2">
               <textarea className="textarea" rows={2} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="e.g. Is a cracked shell covered on this model?" />
-              <Button variant="secondary" block disabled={pending || !question.trim()} onClick={() => act(() => A.askManager(p.jobId, question), () => { setQuestion(""); setAsked(true); setDone({ title: "Question sent", text: "The line manager's answer shows on this job and in your alerts.", go: { label: "Tap the next tag", href: "/staff/technician" } }); })}>Send question</Button>
+              <Button variant="secondary" block disabled={pending || !question.trim()} onClick={() => act(() => A.askManager(p.jobId, question), () => { setQuestion(""); setAsked(true); setDone({ title: "Question sent", text: "The line manager's answer shows on this job and in your alerts.", go: { label: "Tap the next tag", href: "/staff/technician" } }); }, "success")}>Send question</Button>
               {!question.trim() && <Need>Write your question.</Need>}
             </div>
           </details>
@@ -236,7 +236,7 @@ function SupervisorBlock(p: PanelData) {
   const { act: run, pending, error } = useAct();
   const router = useRouter();
   // After a decision the line manager goes straight back to the board for the next one.
-  const act = (fn: Parameters<typeof run>[0], after?: () => void) => run(fn, () => { after?.(); router.push("/staff/supervisor"); });
+  const act = (fn: Parameters<typeof run>[0], after?: () => void, sound?: Parameters<typeof run>[2]) => run(fn, () => { after?.(); router.push("/staff/supervisor"); }, sound);
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<EditLine[]>(p.draftLines);
   const [checks, setChecks] = useState<string[]>([]);
@@ -257,10 +257,10 @@ function SupervisorBlock(p: PanelData) {
         {p.underWarranty && (
           <>
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" />
-            <Button size="lg" variant="success" block disabled={pending} onClick={() => act(() => A.coverByWarranty(p.jobId, lines, note))}>Covered by warranty · repair free</Button>
+            <Button size="lg" variant="success" block disabled={pending} onClick={() => act(() => A.coverByWarranty(p.jobId, lines, note), undefined, "done")}>Covered by warranty · repair free</Button>
           </>
         )}
-        <Button size="lg" variant={p.underWarranty ? "secondary" : "primary"} block disabled={pending || !lines.length} onClick={() => act(() => A.approveAndSendQuote(p.jobId, lines))}>
+        <Button size="lg" variant={p.underWarranty ? "secondary" : "primary"} block disabled={pending || !lines.length} onClick={() => act(() => A.approveAndSendQuote(p.jobId, lines), undefined, "done")}>
           {p.underWarranty ? "Not covered · send quote to client" : "Approve and send quote"}
         </Button>
         {!lines.length && <Need>Add at least one part to send a quote.</Need>}
@@ -275,13 +275,13 @@ function SupervisorBlock(p: PanelData) {
         {QA.map((q) => (
           <label key={q} className="check"><input type="checkbox" checked={checks.includes(q)} onChange={(e) => setChecks(e.target.checked ? [...checks, q] : checks.filter((x) => x !== q))} />{q}</label>
         ))}
-        <Button variant="success" size="lg" block disabled={pending || checks.length < QA.length} onClick={() => act(() => A.qaPass(p.jobId, checks))}>Pass · ready for collection</Button>
+        <Button variant="success" size="lg" block disabled={pending || checks.length < QA.length} onClick={() => act(() => A.qaPass(p.jobId, checks), undefined, "done")}>Pass · ready for collection</Button>
         {checks.length < QA.length && <Need>Tick all {QA.length} checks to pass.</Need>}
         <details className="inset">
           <summary className="body-sm font-semibold">Failed? Send it back</summary>
           <div className="mt-3 flex flex-col gap-2">
             <Input value={failNote} onChange={(e) => setFailNote(e.target.value)} placeholder="What's wrong" />
-            <Button variant="danger" block disabled={pending || !failNote.trim()} onClick={() => act(() => A.qaFail(p.jobId, failNote))}>Fail · back to repair</Button>
+            <Button variant="danger" block disabled={pending || !failNote.trim()} onClick={() => act(() => A.qaFail(p.jobId, failNote), undefined, "alert")}>Fail · back to repair</Button>
             {!failNote.trim() && <Need>Say what&apos;s wrong.</Need>}
           </div>
         </details>
@@ -301,7 +301,7 @@ function SupervisorBlock(p: PanelData) {
           <div className="inset body-sm"><b>Brand asks about the claim:</b> {p.claim?.reason}</div>
           <textarea className="textarea" rows={2} value={brandNote} onChange={(e) => setBrandNote(e.target.value)} placeholder="Your answer to the brand" />
           <PhotoInput jobId={p.jobId} value={brandPhotos} onChange={setBrandPhotos} label="Add image" max={4} />
-          <Button block disabled={pending || !brandNote.trim()} onClick={() => act(() => A.replyToBrand(p.jobId, brandNote, brandPhotos), () => { setBrandNote(""); setBrandPhotos([]); })}>Send to brand</Button>
+          <Button block disabled={pending || !brandNote.trim()} onClick={() => act(() => A.replyToBrand(p.jobId, brandNote, brandPhotos), () => { setBrandNote(""); setBrandPhotos([]); }, "success")}>Send to brand</Button>
           {!brandNote.trim() && <Need>Write your answer to the brand.</Need>}
         </div>
       )}
@@ -312,7 +312,7 @@ function SupervisorBlock(p: PanelData) {
           <summary className="body-sm subtle">Not repairable?</summary>
           <div className="mt-2 flex flex-col gap-2">
             <Input value={nrReason} onChange={(e) => setNrReason(e.target.value)} placeholder="Reason (client sees it)" />
-            <Button variant="secondary" block disabled={pending || !nrReason} onClick={() => act(() => A.notRepairable(p.jobId, nrReason))}>Confirm not repairable</Button>
+            <Button variant="secondary" block disabled={pending || !nrReason} onClick={() => act(() => A.notRepairable(p.jobId, nrReason), undefined, "success")}>Confirm not repairable</Button>
             {!nrReason && <Need>Write the reason the client will see.</Need>}
           </div>
         </details>
@@ -335,7 +335,7 @@ function DeskBlock(p: PanelData) {
         <span className="eyebrow">Front desk · payment</span>
         <div className="h2 num">{p.amountDue.toLocaleString("en-US")} AED</div>
         <p className="body-sm muted">The client can pay with the link on WhatsApp, or here at the counter.</p>
-        <Button size="lg" block variant="success" disabled={pending} onClick={() => act(() => A.counterPayment(p.jobId))}>Paid at the counter</Button>
+        <Button size="lg" block variant="success" disabled={pending} onClick={() => act(() => A.counterPayment(p.jobId), undefined, "success")}>Paid at the counter</Button>
         <Err e={error} />
       </Card>
     );
@@ -346,14 +346,14 @@ function DeskBlock(p: PanelData) {
       <span className="eyebrow">Front desk · collection</span>
       <StatusPill status={s as never} />
       {!sent ? (
-        <Button size="lg" block disabled={pending} onClick={() => act(() => A.sendCollectionCode(p.jobId), () => setSent(true))}>Send collection code</Button>
+        <Button size="lg" block disabled={pending} onClick={() => act(() => A.sendCollectionCode(p.jobId), () => setSent(true), "success")}>Send collection code</Button>
       ) : (
         <>
           <p className="body-sm">Ask the client to read the 6-digit code from WhatsApp.</p>
-          <OtpInput value={code} onChange={(v) => { setCode(v); if (v.length === 6 && !pending) act(() => A.collect(p.jobId, v), handedOver); }} autoFocus />
-          <Button size="lg" block variant="success" disabled={pending || code.length < 6} onClick={() => act(() => A.collect(p.jobId, code), handedOver)}>Hand over and close</Button>
+          <OtpInput value={code} onChange={(v) => { setCode(v); if (v.length === 6 && !pending) act(() => A.collect(p.jobId, v), handedOver, "done"); }} autoFocus />
+          <Button size="lg" block variant="success" disabled={pending || code.length < 6} onClick={() => act(() => A.collect(p.jobId, code), handedOver, "done")}>Hand over and close</Button>
           {code.length < 6 && <Need>Enter the 6-digit code from the client.</Need>}
-          <Button variant="ghost" size="sm" disabled={pending} onClick={() => act(() => A.sendCollectionCode(p.jobId))}>Send a new code</Button>
+          <Button variant="ghost" size="sm" disabled={pending} onClick={() => act(() => A.sendCollectionCode(p.jobId), undefined, "success")}>Send a new code</Button>
         </>
       )}
       <Err e={error} />
@@ -371,7 +371,7 @@ function ReleaseForm({ jobId }: { jobId: string }) {
       <summary className="body-sm subtle">Release without the code</summary>
       <div className="mt-2 flex flex-col gap-2">
         <Input value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Reason, e.g. client lost their phone, ID checked" />
-        <Button variant="secondary" block disabled={pending || !override.trim()} onClick={() => act(() => A.releaseWithoutCode(jobId, override))}>Release</Button>
+        <Button variant="secondary" block disabled={pending || !override.trim()} onClick={() => act(() => A.releaseWithoutCode(jobId, override), undefined, "done")}>Release</Button>
         {!override.trim() && <Need>Write why it&apos;s released without the code.</Need>}
         <Err e={error} />
       </div>
@@ -415,12 +415,12 @@ function Questions(p: PanelData) {
           <div className="inset body-sm"><b>Technician:</b> {e.note}</div>
           <Input value={answers[e.id] ?? e.note ?? ""} onChange={(ev) => setAnswers({ ...answers, [e.id]: ev.target.value })} placeholder="Reason the client sees" />
           <span className="body-sm subtle">Approving tells the client this reason. The item goes back at no charge.</span>
-          <Button variant="danger" block disabled={pending} onClick={() => act(() => A.approveNotRepairable(e.id, answers[e.id] ?? e.note ?? ""), () => router.push("/staff/supervisor"))}>Approve · not repairable</Button>
+          <Button variant="danger" block disabled={pending} onClick={() => act(() => A.approveNotRepairable(e.id, answers[e.id] ?? e.note ?? ""), () => router.push("/staff/supervisor"), "done")}>Approve · not repairable</Button>
           <details className="inset">
             <summary className="body-sm font-semibold">No, it can be repaired</summary>
             <div className="mt-2 flex flex-col gap-2">
               <Input value={back[e.id] ?? ""} onChange={(ev) => setBack({ ...back, [e.id]: ev.target.value })} placeholder="Tell the technician what to do" />
-              <Button variant="secondary" block disabled={pending || !back[e.id]?.trim()} onClick={() => act(() => A.resolveEscalation(e.id, `Not approved: ${back[e.id]}`), () => router.push("/staff/supervisor"))}>Send back to the technician</Button>
+              <Button variant="secondary" block disabled={pending || !back[e.id]?.trim()} onClick={() => act(() => A.resolveEscalation(e.id, `Not approved: ${back[e.id]}`), () => router.push("/staff/supervisor"), "success")}>Send back to the technician</Button>
               {!back[e.id]?.trim() && <Need>Write what the technician should do.</Need>}
             </div>
           </details>
@@ -429,7 +429,7 @@ function Questions(p: PanelData) {
         <div key={e.id} className="flex flex-col gap-2">
           <div className="inset body-sm">{e.note}</div>
           <Input value={answers[e.id] ?? ""} onChange={(ev) => setAnswers({ ...answers, [e.id]: ev.target.value })} placeholder="Your answer" />
-          <Button variant="secondary" block disabled={pending || !answers[e.id]} onClick={() => act(() => A.resolveEscalation(e.id, answers[e.id]))}>Send answer</Button>
+          <Button variant="secondary" block disabled={pending || !answers[e.id]} onClick={() => act(() => A.resolveEscalation(e.id, answers[e.id]), undefined, "success")}>Send answer</Button>
           {!answers[e.id] && <Need>Write your answer.</Need>}
         </div>
       ))}
@@ -446,7 +446,7 @@ function NoteBlock({ jobId }: { jobId: string }) {
       <Field label="Note for the team" hint="Staff only. The client never sees notes.">
         <textarea className="textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Client asked to keep the old wheel" />
       </Field>
-      <Button variant="secondary" block disabled={pending || !note.trim()} onClick={() => act(() => A.addNote(jobId, note), () => setNote(""))}>Save note</Button>
+      <Button variant="secondary" block disabled={pending || !note.trim()} onClick={() => act(() => A.addNote(jobId, note), () => setNote(""), "success")}>Save note</Button>
       <Err e={error} />
     </Card>
   );
