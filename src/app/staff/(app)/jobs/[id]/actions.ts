@@ -33,14 +33,16 @@ export const submitFindings = async (jobId: string, findings: string, photos: st
 export const askManager = async (jobId: string, question: string) => run(TECH, (s) => wf.askManager(s, jobId, question));
 export const awaitingParts = async (jobId: string, part: string, date: string) => run(TECH, (s) => wf.awaitingParts(s, jobId, part, date));
 export const startRepair = async (jobId: string) => run(TECH, (s) => wf.startRepair(s, jobId));
+export const proposeNotRepairable = async (jobId: string, reason: string) => run(TECH, (s) => wf.proposeNotRepairable(s, jobId, reason));
 export const repairDone = async (jobId: string, note: string, photos: string[]) => run(TECH, (s) => wf.repairDone(s, jobId, note, photos));
 
 export const coverByWarranty = async (jobId: string, lines: wf.Line[], note: string) => run(SUP, (s) => wf.coverByWarranty(s, jobId, lines, note));
-export const replyToBrand = async (jobId: string, note: string) => run(SUP, (s) => wf.replyToBrand(s, jobId, note));
+export const replyToBrand = async (jobId: string, note: string, photos: string[] = []) => run(SUP, (s) => wf.replyToBrand(s, jobId, note, photos));
 export const approveAndSendQuote = async (jobId: string, lines: wf.Line[], note?: string) => run(SUP, (s) => wf.approveAndSendQuote(s, jobId, lines, note));
 export const qaPass = async (jobId: string, checklist: string[]) => run(SUP, (s) => wf.qaPass(s, jobId, checklist));
 export const qaFail = async (jobId: string, note: string) => run(SUP, (s) => wf.qaFail(s, jobId, note));
 export const notRepairable = async (jobId: string, reason: string) => run(SUP, (s) => wf.notRepairable(s, jobId, reason));
+export const approveNotRepairable = async (id: string, reason: string) => run(SUP, (s) => wf.approveNotRepairable(s, id, reason));
 export const resolveEscalation = async (id: string, note: string) => run(SUP, (s) => wf.resolveEscalation(s, id, note));
 
 export const sendCollectionCode = async (jobId: string) => run(DESK, (s) => wf.sendCollectionCode(s, jobId));

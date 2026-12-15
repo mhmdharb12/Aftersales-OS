@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
-import { claims, escalations, feedback, jobs, messages, notifications, payments, quoteLines, quotes, tags } from "../db/schema";
+import { claims, escalations, feedback, jobEvents, jobs, messages, notifications, payments, quoteLines, quotes, tags } from "../db/schema";
 import { issueOtp, verifyOtp } from "../auth/otp";
 import { startTimer, stopTimers, isDemo } from "../sla/timers";
 import { addJobEvent, sendJobMessage, transitionJob, type Actor } from "./transition";
@@ -92,13 +92,51 @@ export async function startRepair(s: Staff, jobId: string) {
   await transitionJob({ jobId, to: "repairing", actor: staffActor(s), set: { technicianId: j.technicianId ?? s.userId }, silent: j.status === "qa_failed" });
 }
 
+/** True once the job has failed QA: the client already heard "repair done", so the rework is silent. */
+async function failedQaBefore(jobId: string) {
+  return !!(await db().query.jobEvents.findFirst({ where: and(eq(jobEvents.jobId, jobId), eq(jobEvents.toStatus, "qa_failed")) }));
+}
+
+/**
+ * Repair finished, to the line manager's quality check. After a failed QA the technician fixes it
+ * straight from "QA failed" (its own screen), and the client is not sent "Repair done" a second time.
+ */
 export async function repairDone(s: Staff, jobId: string, note: string, photoKeys: string[]) {
   const j = await job(jobId);
-  expect(j.status, ["repairing"]);
+  expect(j.status, ["repairing", "qa_failed"]);
+  const rework = j.status === "qa_failed" || (await failedQaBefore(jobId));
   if (photoKeys.length || note) await addJobEvent({ jobId, type: "photo", actorType: "staff", actorId: s.userId, note: note || "After-repair photos", fileKeys: photoKeys });
-  await transitionJob({ jobId, to: "repair_done", actor: staffActor(s), note });
+  await transitionJob({ jobId, to: "repair_done", actor: staffActor(s), note: rework ? `Fixed after QA${note ? `: ${note}` : ""}` : note, silent: rework });
   await startTimer({ tenantId: s.tenantId, waitingOn: "qa", jobId });
-  await notify({ tenantId: s.tenantId, role: "supervisor", jobId, kind: "qa", title: `${j.number}: repair done, ready for QA` });
+  await notify({ tenantId: s.tenantId, role: "supervisor", jobId, kind: "qa", title: rework ? `${j.number}: fixed after QA, check again` : `${j.number}: repair done, ready for QA` });
+}
+
+const NOT_DONE: StatusCode[] = ["ready", "collected", "cancelled", "quote_declined", "not_repairable"];
+
+/**
+ * The technician says the item can't be repaired, with the reason. Works at any step, also under
+ * warranty. Nothing changes for the client until the line manager approves it.
+ */
+export async function proposeNotRepairable(s: Staff, jobId: string, reason: string) {
+  const j = await job(jobId);
+  must(!NOT_DONE.includes(j.status as StatusCode), "This job is already finished.");
+  must(reason.trim(), "Give the reason.");
+  const open = await db().query.escalations.findFirst({ where: and(eq(escalations.jobId, jobId), eq(escalations.reason, "not_repairable"), eq(escalations.state, "open")) });
+  must(!open, "Already sent to the line manager.");
+  await db().insert(escalations).values({ jobId, raisedBy: s.userId, reason: "not_repairable", note: reason.trim() });
+  await addJobEvent({ jobId, type: "escalation", actorType: "staff", actorId: s.userId, note: `Technician says not repairable: ${reason.trim()}` });
+  await notify({ tenantId: s.tenantId, role: "supervisor", jobId, kind: "not_repairable", title: `${j.number}: technician says not repairable`, body: reason.trim() });
+}
+
+/** Line manager agrees: the job closes as not repairable and the client is told the reason (M24). */
+export async function approveNotRepairable(s: Staff, escalationId: string, reason: string) {
+  const e = await db().query.escalations.findFirst({ where: eq(escalations.id, escalationId) });
+  must(e && e.state === "open" && e.reason === "not_repairable", "This request was already answered.");
+  const text = reason.trim() || e.note || "Not repairable";
+  await db().update(escalations).set({ state: "resolved", resolvedBy: s.userId, resolvedAt: new Date(), note: `${e.note ?? ""}\n→ Approved: not repairable` }).where(eq(escalations.id, e.id));
+  await notRepairable(s, e.jobId, text);
+  const j = await job(e.jobId);
+  if (e.raisedBy) await notify({ tenantId: j.tenantId, userId: e.raisedBy, jobId: j.id, kind: "answer", title: `${j.number}: not repairable approved`, body: "The client has been told. It goes back at no charge." });
 }
 
 // ─── Line manager ────────────────────────────────────────────────────────────
@@ -137,14 +175,14 @@ async function fileClaim(s: Staff, j: Awaited<ReturnType<typeof job>>) {
 }
 
 /** Line manager answers the brand's question on a claim. Claim level only: the job carries on. */
-export async function replyToBrand(s: Staff, jobId: string, note: string) {
+export async function replyToBrand(s: Staff, jobId: string, note: string, photoKeys: string[] = []) {
   const claim = await latestClaim(jobId);
   must(claim && claim.state === "needs_info", "The brand isn't waiting for an answer on this job.");
   must(note.trim(), "Write your answer.");
   await db().update(claims).set({ state: "sent", findings: `${claim.findings ?? ""}\n\nMore info: ${note}` }).where(eq(claims.id, claim.id));
   await stopTimers({ jobId, waitingOn: "brand_info_request" });
   await startTimer({ tenantId: s.tenantId, waitingOn: "brand_decision", jobId, claimId: claim.id });
-  await addJobEvent({ jobId, type: "system", actorType: "staff", actorId: s.userId, note: `Info sent to the brand: ${note}` });
+  await addJobEvent({ jobId, type: photoKeys.length ? "photo" : "system", actorType: "staff", actorId: s.userId, note: `Info sent to the brand: ${note}`, fileKeys: photoKeys.length ? photoKeys : undefined });
 }
 
 export const latestClaim = (jobId: string) => db().query.claims.findFirst({ where: eq(claims.jobId, jobId), orderBy: desc(claims.createdAt) });
@@ -199,7 +237,8 @@ export async function qaFail(s: Staff, jobId: string, note: string) {
 }
 
 export async function notRepairable(s: Staff, jobId: string, reason: string) {
-  await job(jobId);
+  const j = await job(jobId);
+  must(!NOT_DONE.includes(j.status as StatusCode), "This job is already finished.");
   must(reason.trim(), "Give the reason.");
   await stopTimers({ jobId });
   await transitionJob({ jobId, to: "not_repairable", actor: staffActor(s), note: reason, vars: { reason } });
@@ -208,7 +247,7 @@ export async function notRepairable(s: Staff, jobId: string, reason: string) {
 
 // ─── Brand principal ─────────────────────────────────────────────────────────
 
-export async function brandDecision(s: Staff & { brandId: string | null }, claimId: string, decision: "approve" | "reject" | "info", text: string) {
+export async function brandDecision(s: Staff & { brandId: string | null }, claimId: string, decision: "approve" | "reject" | "info", text: string, photoKeys: string[] = []) {
   const d = db();
   const claim = await d.query.claims.findFirst({ where: eq(claims.id, claimId) });
   must(claim, "Claim not found");
@@ -228,7 +267,7 @@ export async function brandDecision(s: Staff & { brandId: string | null }, claim
   }
   const j = await job(claim.jobId);
   const verb = decision === "approve" ? "approved the claim" : decision === "reject" ? "rejected the claim" : "asked for more info";
-  await addJobEvent({ jobId: j.id, type: "system", actorType: "brand", actorId: s.userId, note: `Brand ${verb}${text ? `: ${text}` : ""}` });
+  await addJobEvent({ jobId: j.id, type: photoKeys.length ? "photo" : "system", actorType: "brand", actorId: s.userId, note: `Brand ${verb}${text ? `: ${text}` : ""}`, fileKeys: photoKeys.length ? photoKeys : undefined });
   await notify({ tenantId: s.tenantId, role: "supervisor", jobId: j.id, kind: "brand_decision", title: `${j.number}: brand ${verb}`, body: text });
   if (decision === "reject") await notify({ tenantId: s.tenantId, role: "store_manager", jobId: j.id, kind: "brand_decision", title: `${j.number}: warranty claim rejected (cost stays with Jashanmal)`, body: text });
 }

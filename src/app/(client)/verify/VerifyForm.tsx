@@ -21,7 +21,8 @@ export function VerifyForm({ next, prefill }: { next: string; prefill?: string }
       ) : (
         <label className="block text-sm font-medium">
           Code sent to {state.phone} on WhatsApp
-          <input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required
+          <input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required autoFocus
+            onChange={(e) => { if (e.target.value.replace(/\D/g, "").length === 6) e.target.form?.requestSubmit(); }}
             className="mt-1 w-full rounded-lg border border-border p-3 text-center text-2xl tracking-[0.5em]" />
         </label>
       )}

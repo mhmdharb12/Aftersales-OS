@@ -106,7 +106,7 @@ async function tagInUse(_tenantId: string, uid: string) {
  *  Path B (under warranty, fault covered or unsure): the line manager confirms cover after inspection.
  *  Path C (not under warranty, or fault not covered): quote → approve → pay → repair.
  */
-export async function checkIn(input: CheckInInput): Promise<{ ok: true; jobId: string; next: string } | { ok: false; error: string }> {
+export async function checkIn(input: CheckInInput): Promise<{ ok: true; jobId: string; number: string; next: string } | { ok: false; error: string }> {
   const s = await requireStaff(ADVISOR);
   const d = db();
   const tenantId = s.tenantId;
@@ -179,7 +179,7 @@ export async function checkIn(input: CheckInInput): Promise<{ ok: true; jobId: s
   await startTimer({ tenantId, waitingOn: "inspection_start", jobId: job.id });
   await notify({ tenantId, role: "technician", jobId: job.id, kind: "new_job", title: `${number}${input.quickFix ? " · quick fix, client waiting" : ""}: new job to inspect` });
   revalidatePath("/staff/advisor");
-  return { ok: true, jobId: job.id, next: `/staff/jobs/${job.id}` };
+  return { ok: true, jobId: job.id, number: job.number, next: `/staff/jobs/${job.id}` };
 }
 
 /** Brand warranty period check for the triage hint. */

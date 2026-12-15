@@ -86,7 +86,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
             </Card>
             <Card className="flex flex-col gap-3 lg:sticky lg:top-[calc(76px+var(--sa-top))]">
               <span className="eyebrow">Your decision</span>
-              {sel.state === "sent" ? <Decide claimId={sel.id} /> : <p className="body-sm muted">{sel.state === "needs_info" ? "Waiting for Jashanmal to answer your question." : `You ${sel.state} this claim ${sel.decidedAt ? fmtWhen(sel.decidedAt) : ""}.`}</p>}
+              {sel.state === "sent" ? <Decide claimId={sel.id} jobId={sel.jobId} /> : <p className="body-sm muted">{sel.state === "needs_info" ? "Waiting for Jashanmal to answer your question." : `You ${sel.state} this claim ${sel.decidedAt ? fmtWhen(sel.decidedAt) : ""}.`}</p>}
             </Card>
           </div>
         ) : <Card><p className="muted">Select a claim.</p></Card>}

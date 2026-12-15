@@ -21,14 +21,25 @@ function toGroups(lines: EditLine[], catalogue: CatalogPart[]): Group[] {
 }
 const toLines = (gs: Group[]) => gs.flatMap((g) => (g.labour ? [g.part, g.labour] : [g.part]));
 
+/** Price box that can be emptied while typing (an empty box counts as 0). */
+function PriceInput({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
+  return (
+    <span className="price-in">
+      <input type="text" inputMode="decimal" className="input num" aria-label={label} placeholder="0" value={value ? String(value) : ""}
+        onChange={(e) => { const v = e.target.value.replace(/[^\d.]/g, ""); onChange(v ? Number(v) : 0); }} />
+      <span className="body-sm muted">AED</span>
+    </span>
+  );
+}
+
 /**
  * Parts needed for a job, picked from the parts linked to this product (admin panel later; dummy
- * parts in the demo). Each part adds its own labour line. "Part not in the list" takes a name and
- * the line manager prices it. `canPrice` lets the line manager change prices before the quote goes out.
+ * parts in the demo). Each part brings its own labour, shown under it. "Part not in the list" takes a
+ * name and the line manager prices it. Technicians see no prices; `canPrice` (line manager) shows and edits them.
  */
 export function PartsPicker({ catalogue, lines, onChange, canPrice = false }: { catalogue: CatalogPart[]; lines: EditLine[]; onChange: (l: EditLine[]) => void; canPrice?: boolean }) {
   const groups = useMemo(() => toGroups(lines, catalogue), [lines, catalogue]);
-  const [pick, setPick] = useState("");
+  const [custom, setCustom] = useState(false);
   const [customName, setCustomName] = useState("");
   const set = (gs: Group[]) => onChange(toLines(gs));
   const total = lines.reduce((a, l) => a + (l.qty || 0) * (l.unitPrice || 0), 0);
@@ -51,55 +62,56 @@ export function PartsPicker({ catalogue, lines, onChange, canPrice = false }: { 
     if (!customName.trim()) return;
     set([...groups, { part: { kind: "part", description: customName.trim(), qty: 1, unitPrice: 0 }, labour: null, custom: true }]);
     setCustomName("");
-    setPick("");
+    setCustom(false);
   };
   const patch = (i: number, which: "part" | "labour", p: Partial<EditLine>) =>
     set(groups.map((g, j) => (j === i ? { ...g, [which]: { ...g[which]!, ...p } } : g)));
+  const remove = (i: number) => set(groups.filter((_, j) => j !== i));
+  const added = new Set(groups.map((g) => g.part.description));
 
   return (
     <div className="flex flex-col gap-2">
       {groups.map((g, i) => (
-        <div key={`${g.part.description}-${i}`} className="inset flex flex-col gap-1.5" style={{ padding: "10px 12px" }}>
-          <div className="flex items-start gap-2">
-            <span className="min-w-0 flex-1 font-semibold" style={{ paddingTop: 6 }}>{g.part.description}</span>
-            <button type="button" className="btn btn-ghost btn-sm" style={{ minWidth: 32, padding: 0 }} aria-label={`Remove ${g.part.description}`} onClick={() => set(groups.filter((_, j) => j !== i))}>×</button>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="flex flex-1 items-center gap-1">
-              <button type="button" className="btn btn-secondary btn-sm" style={{ minWidth: 32, padding: 0 }} aria-label="One less" onClick={() => (g.part.qty > 1 ? patch(i, "part", { qty: g.part.qty - 1 }) : set(groups.filter((_, j) => j !== i)))}>−</button>
-              <span className="num" style={{ minWidth: 24, textAlign: "center" }}>{g.part.qty}</span>
-              <button type="button" className="btn btn-secondary btn-sm" style={{ minWidth: 32, padding: 0 }} aria-label="One more" onClick={() => patch(i, "part", { qty: g.part.qty + 1 })}>+</button>
+        <div key={`${g.part.description}-${i}`} className="part-card">
+          <div className="part-row">
+            <span className="part-name">{g.part.description}</span>
+            <span className="stepper-qty">
+              <button type="button" aria-label="One less" onClick={() => (g.part.qty > 1 ? patch(i, "part", { qty: g.part.qty - 1 }) : remove(i))}>−</button>
+              <span className="num">{g.part.qty}</span>
+              <button type="button" aria-label="One more" onClick={() => patch(i, "part", { qty: g.part.qty + 1 })}>+</button>
             </span>
-            {canPrice ? (
-              <Input type="number" min={0} value={g.part.unitPrice} onChange={(e) => patch(i, "part", { unitPrice: Number(e.target.value) })} aria-label="Part price AED" className="num" style={{ width: 92, minHeight: 36, height: 36 }} />
-            ) : (
-              <span className="num body-sm">{g.custom && !g.part.unitPrice ? "Price by manager" : `${money(g.part.unitPrice * g.part.qty)} AED`}</span>
-            )}
+            <button type="button" className="part-x" aria-label={`Remove ${g.part.description}`} onClick={() => remove(i)}>×</button>
           </div>
-          {g.labour && (
-            <div className="flex items-center gap-2 body-sm muted">
-              <span className="min-w-0 flex-1">Labour · {g.labour.description}</span>
-              {canPrice ? (
-                <Input type="number" min={0} value={g.labour.unitPrice} onChange={(e) => patch(i, "labour", { unitPrice: Number(e.target.value) })} aria-label="Labour price AED" className="num" style={{ width: 92, minHeight: 32, height: 32 }} />
-              ) : <span className="num">{money(g.labour.unitPrice)} AED</span>}
+          {canPrice && (
+            <div className="part-sub">
+              <span className="min-w-0 flex-1">Part{g.part.qty > 1 ? ` (each)` : ""}</span>
+              <PriceInput value={g.part.unitPrice} onChange={(n) => patch(i, "part", { unitPrice: n })} label="Part price AED" />
             </div>
           )}
-          {g.custom && canPrice && !g.labour && (
-            <button type="button" className="body-sm self-start" style={{ color: "var(--ink-2)", textDecoration: "underline", background: "none", border: 0, padding: 0 }}
+          {g.labour ? (
+            <div className="part-sub">
+              <span className="min-w-0 flex-1">Labour · {g.labour.description}</span>
+              {canPrice && <PriceInput value={g.labour.unitPrice} onChange={(n) => patch(i, "labour", { unitPrice: n })} label="Labour price AED" />}
+            </div>
+          ) : g.custom && canPrice ? (
+            <button type="button" className="part-sub body-sm self-start" style={{ textDecoration: "underline", background: "none", border: 0, padding: 0 }}
               onClick={() => set(groups.map((x, j) => (j === i ? { ...x, labour: { kind: "labour", description: `Fit ${g.part.description.toLowerCase()}`, qty: 1, unitPrice: 0 } } : x)))}>
               + Add labour
             </button>
-          )}
+          ) : g.custom ? <div className="part-sub">Priced by the line manager</div> : null}
         </div>
       ))}
 
-      <select className="input" value={pick} aria-label="Add part"
-        onChange={(e) => { const v = e.target.value; if (v === "__custom") setPick(v); else { add(v); setPick(""); } }}>
-        <option value="">+ Add part…</option>
-        {catalogue.map((c) => <option key={c.id} value={c.id}>{c.name} · {money(c.price)} AED{c.labourName ? ` + labour ${money(c.labourPrice)}` : ""}</option>)}
-        <option value="__custom">Part not in the list…</option>
-      </select>
-      {pick === "__custom" && (
+      <div className="part-pick" role="group" aria-label="Add part">
+        {catalogue.map((c) => (
+          <button key={c.id} type="button" className={`part-chip ${added.has(c.name) ? "on" : ""}`} onClick={() => add(c.id)}>
+            <span>+ {c.name}</span>
+            {canPrice && <span className="num muted">{money(c.price)}</span>}
+          </button>
+        ))}
+        <button type="button" className={`part-chip ${custom ? "on" : ""}`} onClick={() => setCustom(!custom)}><span>+ Part not in the list</span></button>
+      </div>
+      {custom && (
         <div className="flex gap-2">
           <Input value={customName} onChange={(e) => setCustomName(e.target.value)} placeholder="Part name" autoFocus onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addCustom())} />
           <Button type="button" variant="secondary" disabled={!customName.trim()} onClick={addCustom}>Add</Button>
@@ -108,7 +120,7 @@ export function PartsPicker({ catalogue, lines, onChange, canPrice = false }: { 
       {lines.length > 0 && (
         <div className="flex items-center justify-between pt-1">
           <span className="body-sm muted">{groups.length} part{groups.length === 1 ? "" : "s"}</span>
-          <span className="font-semibold num">Total {money(total)} AED</span>
+          {canPrice && <span className="font-semibold num">Total {money(total)} AED</span>}
         </div>
       )}
     </div>

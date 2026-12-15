@@ -1,0 +1,1 @@
+ALTER TABLE `bookings` ADD `arrival_pings` integer DEFAULT 0 NOT NULL;

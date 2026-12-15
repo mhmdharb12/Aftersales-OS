@@ -4,6 +4,7 @@ import { currentTenantId, db } from "@/lib/db";
 import { clients, jobs, messages } from "@/lib/db/schema";
 import { normalisePhone } from "@/lib/auth/otp";
 import { bridgeAuthorized } from "@/lib/messaging/bridge-auth";
+import { arriveByReply, isArrivalReply } from "@/lib/queue-arrival";
 
 const Inbound = z.object({
   messages: z.array(z.object({ phone: z.string(), body: z.string(), externalId: z.string(), at: z.number().optional() })),
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
       createdAt: m.at ? new Date(m.at) : undefined,
     });
     stored++;
+    // "HERE" from a client booked for today checks them in, like scanning the entrance QR.
+    if (isArrivalReply(m.body)) await arriveByReply(tenantId, phone);
   }
   return Response.json({ ok: true, stored });
 }

@@ -173,8 +173,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             parts={catalogue}
             claim={claim ? { state: claim.state, reason: claim.reason } : null}
             amountDue={quote?.approvedTotal ?? null}
-            escalations={escs.filter((e) => e.state === "open").map((e) => ({ id: e.id, note: e.note }))}
-            answers={staff.role === "technician" ? escs.map((e) => { const [q, a] = (e.note ?? "").split("\n→ "); return { question: q, answer: e.state === "resolved" ? a ?? "" : null }; }) : []}
+            escalations={escs.filter((e) => e.state === "open").map((e) => ({ id: e.id, note: e.note, reason: e.reason }))}
+            answers={staff.role === "technician" ? escs.map((e) => { const [q, a] = (e.note ?? "").split("\n→ "); return { question: e.reason === "not_repairable" ? `Not repairable: ${q}` : q, answer: e.state === "resolved" ? a ?? "" : null }; }) : []}
+            qaNote={job.status === "qa_failed" ? events.find((e) => e.toStatus === "qa_failed")?.note ?? null : null}
             repairParts={quote && ["draft", "approved", "partially_approved"].includes(quote.state) ? lines.filter((l) => quote.state === "draft" || l.accepted).map((l) => ({ description: l.description, qty: l.qty, kind: l.kind })) : []}
           />
         </section>

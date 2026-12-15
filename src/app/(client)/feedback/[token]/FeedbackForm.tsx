@@ -29,6 +29,7 @@ export function FeedbackForm({ token }: { token: string }) {
       <textarea className="textarea" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Anything else? (optional)" />
       {error && <p className="body-sm" style={{ color: "var(--danger)" }}>{error}</p>}
       <Button size="lg" block disabled={pending || !stars} onClick={() => start(async () => { const r = await sendFeedback(token, stars, tags, comment); if (r.ok) router.push(r.next); else setError(r.error); })}>Send</Button>
+      {!stars && <p className="need-hint">Pick 1 to 5 stars.</p>}
     </div>
   );
 }

@@ -20,7 +20,8 @@ export async function POST(req: Request) {
   const tenantId = currentTenantId();
   const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
   const key = `${tenantId}/${jobId ?? "misc"}/${kind}/${crypto.randomUUID()}.${ext}`;
-  await env().FILES.put(key, file.stream(), { httpMetadata: { contentType: file.type || "application/octet-stream" } });
+  // A buffer has a known length (a raw stream is refused by R2 in local dev).
+  await env().FILES.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type || "application/octet-stream" } });
   await db().insert(files).values({ key, tenantId, jobId, kind, contentType: file.type, size: file.size, uploadedBy: staff.userId });
   return Response.json({ key, url: `/api/files/${key}` });
 }

@@ -1,4 +1,5 @@
 "use client";
+import { titleCase } from "@/lib/text/name";
 import { useState, useTransition } from "react";
 import { Button, Card, Choice, Field, Icon, Input, PhoneInput, StatusPill } from "@/components/ui";
 import { PhotoInput } from "@/components/staff/PhotoInput";
@@ -89,7 +90,7 @@ export function RegisterForm({ brands }: { brands: BrandOpt[] }) {
       {step === 0 && (
         <div className="flex flex-col gap-4">
           <Field label="Client mobile (WhatsApp)"><PhoneInput value={phone} onChange={(e) => { setPhone(e.target.value); setKnown(null); }} placeholder="50 123 4567" /></Field>
-          <Field label="Client name"><Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" placeholder="Full name" /></Field>
+          <Field label="Client name"><Input value={name} onChange={(e) => setName(titleCase(e.target.value))} autoCapitalize="words" autoComplete="off" placeholder="Full name" /></Field>
         </div>
       )}
 

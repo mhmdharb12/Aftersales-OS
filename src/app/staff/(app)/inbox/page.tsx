@@ -11,6 +11,7 @@ import { canAct } from "@/lib/domain/roles";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { maskPhone } from "@/lib/auth/otp";
 import { Composer } from "./Composer";
+import { ScrollEnd } from "./ScrollEnd";
 import { maskCodes } from "@/lib/messaging/mask";
 
 export const metadata = { title: "Shared inbox" };
@@ -84,6 +85,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
               <WaText text={m.text} />
             </ChatBubble>
           ))}
+          <ScrollEnd count={stream.length} phone={sel} />
         </div>
         {sel && (canAct(s.role, "inbox")
           ? <Composer phone={sel} jobId={job?.id ?? null} />

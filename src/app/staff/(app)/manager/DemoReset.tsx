@@ -16,6 +16,7 @@ export function DemoReset() {
         <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type RESET" />
         <Button variant="danger" disabled={pending || text !== "RESET"} onClick={() => act(() => resetDemoData(text), () => setText(""))}>Reset demo data</Button>
       </div>
+      {text !== "RESET" && <p className="need-hint mt-2" style={{ textAlign: "start" }}>Type RESET in capitals to enable the button.</p>}
       {error && <p className="body-sm" style={{ color: "var(--danger)" }}>{error}</p>}
     </details>
   );

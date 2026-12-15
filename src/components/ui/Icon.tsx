@@ -15,6 +15,7 @@ const P = {
   logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
   swap: "M7 7h13l-3-3M17 17H4l3 3",
   list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  chat: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5",
   bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
 } as const;

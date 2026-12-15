@@ -77,7 +77,8 @@ export default async function Page({ params }: { params: Promise<{ token: string
       <Card className="flex flex-col gap-4">
         <GroupProgress current={clientGroupOf(job.status)} />
         <div className="flex items-start gap-3">
-          <StatusPill group={clientGroupOf(job.status)} />
+          {/* The client's own words for the step (e.g. "Inspection done"), coloured by its stage. */}
+          <StatusPill group={clientGroupOf(job.status)}>{statusDef(job.status)?.clientVisible ? statusDef(job.status)?.label : undefined}</StatusPill>
         </div>
         <p className="font-semibold">{NOW[job.status] ?? ""}</p>
         {(job.status === "quote_sent" || job.status === "warranty_rejected") && quote?.state === "sent" && <ButtonLink href={paths.quote(token)} size="lg" block>Review quote</ButtonLink>}
