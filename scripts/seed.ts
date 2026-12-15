@@ -127,6 +127,7 @@ async function main() {
     // name, role, teamLabel, clientFacing, brand
     ["Aisha (Front counter)", "advisor", "Front counter", true, null],
     ["Karim (Front counter)", "advisor", "Front counter", true, null],
+    ["Nadia (Sales counter)", "sales", "Sales counter", true, null],
     ["Ravi (Technician)", "technician", "Technician", false, null],
     ["Joseph (Technician)", "technician", "Technician", false, null],
     ["Omar (Line manager)", "supervisor", "Service supervisor", true, null],

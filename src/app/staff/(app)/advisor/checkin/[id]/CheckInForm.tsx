@@ -41,8 +41,14 @@ function Q({ n, title, help, value, set, opts, enabled }: { n: number; title: st
   );
 }
 
-export function CheckInForm({ brands, booking, client }: {
+export type DeviceOpt = {
+  id: string; brandId: string; productTypeId: string | null; model: string; serial: string; purchaseDate: string;
+  warrantyMonths: number | null; invoiceNumber: string | null; invoiceFileKey: string | null; registered: boolean;
+};
+
+export function CheckInForm({ brands, booking, client, device = null }: {
   brands: BrandOpt[];
+  device?: DeviceOpt | null;
   booking: { id: string; token: string | null; brandId: string | null; productTypeId: string | null; notes: string | null } | null;
   client: { id: string; name: string; phone: string; email: string } | null;
 }) {
@@ -50,18 +56,18 @@ export function CheckInForm({ brands, booking, client }: {
   const [name, setName] = useState(client?.name ?? "");
   const [email, setEmail] = useState(client?.email ?? "");
   const [phone, setPhone] = useState("");
-  const [brandId, setBrandId] = useState(booking?.brandId ?? "");
-  const [productTypeId, setProductTypeId] = useState(booking?.productTypeId ?? "");
-  const [model, setModel] = useState("");
-  const [serial, setSerial] = useState("");
-  const [purchaseDate, setPurchaseDate] = useState("");
+  const [brandId, setBrandId] = useState(device?.brandId ?? booking?.brandId ?? "");
+  const [productTypeId, setProductTypeId] = useState(device?.productTypeId ?? booking?.productTypeId ?? "");
+  const [model, setModel] = useState(device?.model ?? "");
+  const [serial, setSerial] = useState(device?.serial ?? "");
+  const [purchaseDate, setPurchaseDate] = useState(device?.purchaseDate ?? "");
   const [invoiceKeys, setInvoiceKeys] = useState<string[]>([]);
   const [problem, setProblem] = useState(booking?.notes ?? "");
   const [accessories, setAccessories] = useState<string[]>([]);
   const [condition, setCondition] = useState("");
   const [photoKeys, setPhotoKeys] = useState<string[]>([]);
   const [signature, setSignature] = useState<string | null>(null);
-  const [years, setYears] = useState<number | null>(null);
+  const [years, setYears] = useState<number | null>(device?.warrantyMonths ? Math.max(1, Math.round(device.warrantyMonths / 12)) : null);
   const [noProof, setNoProof] = useState(false);
   const [c, setC] = useState<Tri>(null);
   const [q, setQ] = useState<Tri>(null);
@@ -102,7 +108,7 @@ export function CheckInForm({ brands, booking, client }: {
       if (!uid) return setError("Tap a blank tag on the reader.");
       const r = await checkIn({
         bookingId: booking?.id, clientId: client?.id, phone: client ? undefined : phone, email,
-        name, brandId, productTypeId, model, serial, purchaseDate: noProof ? "" : purchaseDate, warrantyMonths: noProof ? undefined : months, invoiceKeys, problem, accessories, condition, photoKeys, signature,
+        deviceId: device?.id, name, brandId, productTypeId, model, serial, purchaseDate: noProof ? "" : purchaseDate, warrantyMonths: noProof ? undefined : months, invoiceKeys, problem, accessories, condition, photoKeys, signature,
         underWarranty: w === "yes", faultCovered: w !== "yes" ? false : c === "unsure" ? null : c === "yes", quickFix: q === "yes", tagUid: uid,
       });
       if (!r.ok) return setError(r.error);
@@ -176,6 +182,9 @@ export function CheckInForm({ brands, booking, client }: {
         </div>
       )}
 
+      {step === 1 && device?.registered && (
+        <p className="inset body-sm"><b>Registered purchase.</b> The client picked this item when booking. Details and warranty come from the sales counter{device.invoiceNumber ? ` (invoice ${device.invoiceNumber})` : ""}. Check the serial on the item.</p>
+      )}
       {step === 1 && (
         <Card className="grid gap-4 md:grid-cols-2">
           <Field label="Brand">
@@ -210,6 +219,7 @@ export function CheckInForm({ brands, booking, client }: {
               <label className="flex items-center gap-2 body-sm">
                 <input type="checkbox" checked={noProof} onChange={(e) => setNoProof(e.target.checked)} /> No invoice or purchase date (not under warranty)
               </label>
+              {device?.invoiceFileKey && invoiceKeys.length === 0 && <span className="body-sm muted">Invoice photo already on file from the sales counter.</span>}
               <Field label="Invoice"><PhotoInput kind="invoice" value={invoiceKeys} onChange={setInvoiceKeys} label="Invoice photo" max={2} /></Field>
             </Card>
           </div>

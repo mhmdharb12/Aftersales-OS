@@ -273,3 +273,5 @@
 }
 .aos a.alert-item { color: var(--ink); }
 .card { min-width: 0; }
+/* Client's own item in the booking form: name, serial and warranty stacked. */
+.item-choice { flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: start; cursor: pointer; font: inherit; color: inherit; }

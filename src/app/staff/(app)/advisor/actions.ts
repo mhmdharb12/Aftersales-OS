@@ -70,6 +70,7 @@ export type CheckInInput = {
   serial?: string;
   purchaseDate?: string;
   warrantyMonths?: number;
+  deviceId?: string;
   invoiceKeys: string[];
   problem: string;
   accessories: string[];
@@ -130,14 +131,16 @@ export async function checkIn(input: CheckInInput): Promise<{ ok: true; jobId: s
   }
   const branchId = booking?.branchId ?? s.branchId ?? (await d.query.branches.findFirst())!.id;
 
-  const [device] = await d
-    .insert(devices)
-    .values({
-      tenantId, clientId, brandId: input.brandId, productTypeId: input.productTypeId || null,
-      model: input.model || null, serial: input.serial || null, purchaseDate: input.purchaseDate || null,
-      warrantyMonths: input.warrantyMonths ?? null, invoiceFileKey: input.invoiceKeys[0] ?? null,
-    })
-    .returning();
+  const fields = {
+    brandId: input.brandId, productTypeId: input.productTypeId || null,
+    model: input.model || null, serial: input.serial || null, purchaseDate: input.purchaseDate || null,
+    warrantyMonths: input.warrantyMonths ?? null,
+  };
+  // A registered item the client picked when booking is updated in place (it keeps its invoice); otherwise a new device.
+  const own = input.deviceId ? await d.query.devices.findFirst({ where: and(eq(devices.id, input.deviceId), eq(devices.clientId, clientId!)) }) : null;
+  const [device] = own
+    ? await d.update(devices).set({ ...fields, invoiceFileKey: input.invoiceKeys[0] ?? own.invoiceFileKey }).where(eq(devices.id, own.id)).returning()
+    : await d.insert(devices).values({ tenantId, clientId: clientId!, ...fields, invoiceFileKey: input.invoiceKeys[0] ?? null }).returning();
 
   const number = await nextJobNumber(d, tenantId);
   const [job] = await d

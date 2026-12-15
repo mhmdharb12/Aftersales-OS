@@ -1,39 +1,70 @@
 "use server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { currentTenantId, db } from "@/lib/db";
-import { bookings, brands, productTypes } from "@/lib/db/schema";
+import { bookings, brands, devices, productTypes } from "@/lib/db/schema";
 import { issueOtp, normalisePhone, verifyOtp } from "@/lib/auth/otp";
 import { getClient, startClientSession } from "@/lib/auth/session";
 import { arriveOrWalkIn, createSlotBooking, mainBranch, slotsFor, upsertClient } from "@/lib/queue";
 import { enqueueMessage } from "@/lib/messaging/outbox";
 import { publicToken } from "@/lib/ids";
-import { localDate } from "@/lib/time";
+import { fmtTime, localDate } from "@/lib/time";
+import { issueTicket, checkTicket } from "@/lib/auth/ticket";
+import { ownedItems } from "@/lib/purchases";
 
 type R<T = object> = ({ ok: true } & T) | { ok: false; error: string; needCode?: boolean };
 
-/** Step 1 of every client form: send a WhatsApp OTP unless this phone already has a verified session here. */
-export async function sendCode(rawPhone: string, kiosk = false): Promise<R<{ phone: string; verified: boolean }>> {
+export type IntakeItem = { id: string; brandId: string; productTypeId: string | null; label: string; serial: string | null; until: string | null; inWarranty: boolean | null; registered: boolean };
+export type IntakeProfile = { phone: string; ticket: string; name: string; items: IntakeItem[]; today: { kind: string; label: string } | null };
+
+/** What the client sees once their number is verified: their name, their items with warranty, and any visit booked today. */
+async function profile(phone: string, kiosk: boolean): Promise<IntakeProfile> {
+  const tenantId = currentTenantId();
+  const client = await upsertClient(tenantId, phone);
+  if (!kiosk) await startClientSession({ clientId: client.id, tenantId, phone });
+  const items = (await ownedItems(tenantId, client.id)).map((i) => ({
+    id: i.id, brandId: i.brandId, productTypeId: i.productTypeId, label: `${i.brandName} ${i.model || i.productName || ""}`.trim(),
+    serial: i.serial, until: i.until, inWarranty: i.inWarranty, registered: i.registered,
+  }));
+  const b = await db().query.bookings.findFirst({
+    where: and(eq(bookings.clientId, client.id), eq(bookings.serviceDate, localDate()), inArray(bookings.state, ["booked", "arrived", "called"]), inArray(bookings.kind, ["time_slot", "walk_in"])),
+  });
+  const today = b ? { kind: b.kind, label: b.kind === "time_slot" && b.slotStart ? `${b.token} at ${fmtTime(b.slotStart)}` : b.token ?? "" } : null;
+  return { phone, ticket: await issueTicket(tenantId, phone), name: client.name ?? "", items, today };
+}
+
+/** Step 1 of every client form: the phone number. Sends a WhatsApp code unless this phone already has a session here. */
+export async function sendCode(rawPhone: string, kiosk = false): Promise<R<{ phone: string; verified: false } | { phone: string; verified: true; profile: IntakeProfile }>> {
   const phone = normalisePhone(rawPhone);
   if (!phone) return { ok: false, error: "Enter a valid mobile number, e.g. 050 123 4567" };
   const s = await getClient();
-  if (!kiosk && s?.phone === phone) return { ok: true, phone, verified: true };
+  if (!kiosk && s?.phone === phone) return { ok: true, phone, verified: true, profile: await profile(phone, kiosk) };
   const r = await issueOtp({ tenantId: currentTenantId(), phone, purpose: "login" });
   if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, phone, verified: false };
 }
 
-/** Verifies the OTP (if needed), creates or updates the client and, off the kiosk, keeps them signed in for 30 days. */
-async function verified(phone: string, code: string | undefined, name: string, kiosk: boolean) {
-  const tenantId = currentTenantId();
-  const s = await getClient();
-  const already = !kiosk && s?.phone === phone;
-  if (!already) {
-    if (!code || !(await verifyOtp({ tenantId, phone, purpose: "login", code }))) return null;
-  }
-  const client = await upsertClient(tenantId, phone, name.trim() || undefined);
-  if (!kiosk) await startClientSession({ clientId: client.id, tenantId, phone });
-  return client;
+/** Checks the WhatsApp code and, off the kiosk, keeps the client signed in for 30 days. */
+export async function confirmCode(phone: string, code: string, kiosk = false): Promise<R<{ profile: IntakeProfile }>> {
+  if (!(await verifyOtp({ tenantId: currentTenantId(), phone, purpose: "login", code }))) return { ok: false, error: "That code didn't work. Check WhatsApp and try again." };
+  return { ok: true, profile: await profile(phone, kiosk) };
 }
+
+/** The booking steps carry the ticket from confirmCode instead of a second code. */
+async function verified(phone: string, ticket: string | undefined, name: string) {
+  const tenantId = currentTenantId();
+  if (!(await checkTicket(tenantId, phone, ticket))) return null;
+  return upsertClient(tenantId, phone, name.trim() || undefined);
+}
+
+/** A picked item must be the client's own; its brand and product then fill the booking. */
+async function pickItem(clientId: string, input: { deviceId?: string; brandId?: string; productTypeId?: string }) {
+  if (!input.deviceId) return { brandId: input.brandId, productTypeId: input.productTypeId, deviceId: undefined };
+  const dv = await db().query.devices.findFirst({ where: and(eq(devices.id, input.deviceId), eq(devices.clientId, clientId)) });
+  if (!dv) return { brandId: input.brandId, productTypeId: input.productTypeId, deviceId: undefined };
+  return { brandId: dv.brandId, productTypeId: dv.productTypeId ?? undefined, deviceId: dv.id };
+}
+
+const EXPIRED = { ok: false as const, error: "Your code has expired. Please start again.", needCode: true };
 
 export async function getSlots(date: string) {
   const slots = await slotsFor(currentTenantId(), date);
@@ -41,50 +72,53 @@ export async function getSlots(date: string) {
 }
 
 export async function bookSlot(input: {
-  phone: string; code?: string; name: string; slotStart: number; brandId?: string; productTypeId?: string; notes?: string;
+  phone: string; ticket?: string; name: string; slotStart: number; deviceId?: string; brandId?: string; productTypeId?: string; notes?: string;
 }): Promise<R<{ token: string }>> {
   if (!input.name.trim()) return { ok: false, error: "Please enter your name." };
-  const client = await verified(input.phone, input.code, input.name, false);
-  if (!client) return { ok: false, error: "That code didn't work. Check WhatsApp and try again.", needCode: true };
+  const client = await verified(input.phone, input.ticket, input.name);
+  if (!client) return EXPIRED;
+  const item = await pickItem(client.id, input);
   const slots = await slotsFor(currentTenantId(), localDate(new Date(input.slotStart)));
   const slot = slots.find((s) => s.start.getTime() === input.slotStart);
   if (!slot || slot.free <= 0) return { ok: false, error: "That time was just taken. Please pick another slot." };
   const b = await createSlotBooking({
     tenantId: currentTenantId(), clientId: client.id, phone: client.phone, name: client.name ?? input.name,
-    slotStart: slot.start, brandId: input.brandId, productTypeId: input.productTypeId, notes: input.notes,
+    slotStart: slot.start, ...item, notes: input.notes,
   });
   return { ok: true, token: b.publicToken };
 }
 
 export async function joinQueue(input: {
-  phone: string; code?: string; name: string; brandId?: string; productTypeId?: string; notes?: string; kiosk?: boolean;
+  phone: string; ticket?: string; name: string; deviceId?: string; brandId?: string; productTypeId?: string; notes?: string; kiosk?: boolean;
 }): Promise<R<{ token: string }>> {
   if (!input.name.trim()) return { ok: false, error: "Please enter your name." };
-  const client = await verified(input.phone, input.code, input.name, !!input.kiosk);
-  if (!client) return { ok: false, error: "That code didn't work. Check WhatsApp and try again.", needCode: true };
+  const client = await verified(input.phone, input.ticket, input.name);
+  if (!client) return EXPIRED;
   const b = await arriveOrWalkIn({
     tenantId: currentTenantId(), clientId: client.id, phone: client.phone, name: client.name ?? input.name,
-    brandId: input.brandId, productTypeId: input.productTypeId, notes: input.notes,
+    ...(await pickItem(client.id, input)), notes: input.notes,
   });
   return { ok: true, token: b.publicToken };
 }
 
 export async function requestHomeVisit(input: {
-  phone: string; code?: string; name: string; brandId: string; productTypeId?: string; address: string; preferredDate?: string; underWarranty?: boolean; notes?: string;
+  phone: string; ticket?: string; name: string; deviceId?: string; brandId?: string; productTypeId?: string; address: string; preferredDate?: string; underWarranty?: boolean; notes?: string;
 }): Promise<R> {
   if (!input.name.trim() || !input.address.trim()) return { ok: false, error: "Please enter your name and address." };
-  const client = await verified(input.phone, input.code, input.name, false);
-  if (!client) return { ok: false, error: "That code didn't work. Check WhatsApp and try again.", needCode: true };
+  const client = await verified(input.phone, input.ticket, input.name);
+  if (!client) return EXPIRED;
+  const item = await pickItem(client.id, input);
+  if (!item.brandId) return { ok: false, error: "Please choose the brand." };
   const tenantId = currentTenantId();
   const br = await mainBranch(tenantId);
   const d = db();
   await d.insert(bookings).values({
     tenantId, branchId: br.id, clientId: client.id, kind: "home_visit", serviceDate: input.preferredDate || localDate(),
-    publicToken: publicToken(), brandId: input.brandId, productTypeId: input.productTypeId || null, notes: input.notes || null,
+    publicToken: publicToken(), brandId: item.brandId, productTypeId: item.productTypeId || null, deviceId: item.deviceId ?? null, notes: input.notes || null,
     homeVisit: { address: input.address, preferredDate: input.preferredDate, underWarranty: input.underWarranty },
   });
-  const brand = await d.query.brands.findFirst({ where: and(eq(brands.id, input.brandId), eq(brands.tenantId, tenantId)) });
-  const pt = input.productTypeId ? await d.query.productTypes.findFirst({ where: eq(productTypes.id, input.productTypeId) }) : null;
+  const brand = await d.query.brands.findFirst({ where: and(eq(brands.id, item.brandId), eq(brands.tenantId, tenantId)) });
+  const pt = item.productTypeId ? await d.query.productTypes.findFirst({ where: eq(productTypes.id, item.productTypeId) }) : null;
   await enqueueMessage({
     tenantId, phone: client.phone, clientId: client.id,
     body: `Thanks ${client.name?.split(" ")[0] ?? ""}, we've received your home visit request for your ${brand?.name ?? ""} ${pt?.name?.toLowerCase() ?? "appliance"}. Our team will call you to confirm a time.`,

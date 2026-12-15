@@ -179,6 +179,8 @@ export const bookings = sqliteTable(
     publicToken: text("public_token").notNull(),
     brandId: text("brand_id").references(() => brands.id),
     productTypeId: text("product_type_id").references(() => productTypes.id),
+    /** The client's own item, picked from their registered items when booking. */
+    deviceId: text("device_id"),
     notes: text("notes"),
     /** Home visit request fields (address, preferred date, warranty y/n). */
     homeVisit: json<{ address: string; preferredDate?: string; underWarranty?: boolean }>("home_visit"),
@@ -211,6 +213,10 @@ export const devices = sqliteTable("devices", {
   /** Warranty length for this item (from the invoice; the brand default when not given). */
   warrantyMonths: integer("warranty_months"),
   invoiceFileKey: text("invoice_file_key"),
+  invoiceNumber: text("invoice_number"),
+  /** Set when the sales counter registers the purchase (the item then shows in the client's booking). */
+  registeredAt: integer("registered_at", { mode: "timestamp_ms" }),
+  registeredBy: text("registered_by"),
   createdAt: createdAt(),
 });
 
