@@ -7,6 +7,7 @@ import { paths } from "@/lib/links";
 import { fmtWhen } from "@/lib/time";
 import { ButtonLink, Card, GroupProgress, StatusPill, Timeline } from "@/components/ui";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
+import { CueOnChange } from "@/components/feedback/Cues";
 import { clientJob } from "../../_lib/guard";
 
 export const metadata = { title: "Track your repair" };
@@ -69,6 +70,8 @@ export default async function Page({ params }: { params: Promise<{ token: string
   return (
     <>
       <LiveRefresh />
+      {/* The page is open and the repair moves on (e.g. ready to collect): a short sound and vibration. */}
+      <CueOnChange value={clientGroupOf(job.status)} kind={job.status === "ready" ? "done" : "alert"} />
       <div>
         <span className="eyebrow num">{job.number}</span>
         <h1 className="h2 mt-1">{brand?.name} {product?.name?.toLowerCase()}</h1>

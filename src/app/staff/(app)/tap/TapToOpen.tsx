@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { onTag, hasNativeNfc } from "@/lib/device/tag-reader";
 import { resolveTag } from "./actions";
+import { cue } from "@/lib/feedback/cue";
 
 const noopSubscribe = () => () => {};
 
@@ -19,12 +20,14 @@ export function TapToOpen() {
   useEffect(() => {
     return onTag(async (uid, scan) => {
       setLastScan(`${scan.source === "nfc" ? "Phone NFC" : "USB reader"} sent: ${scan.raw}`);
+      cue("scan");
       setMsg(`Opening the job for tag ${uid}…`);
       try {
         const r = await resolveTag(uid);
         if (r.jobId) router.push(`/staff/jobs/${r.jobId}`);
-        else setMsg(`Tag ${uid} isn't paired with an open job. Pair it at check-in.`);
+        else { cue("error"); setMsg(`Tag ${uid} isn't paired with an open job. Pair it at check-in.`); }
       } catch {
+        cue("error");
         setMsg(`Couldn't look up tag ${uid}. Check the connection and tap again.`);
       }
     });

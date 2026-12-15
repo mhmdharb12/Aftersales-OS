@@ -12,12 +12,15 @@ import com.getcapacitor.BridgeActivity;
  * page as --safe-area-inset-* CSS variables, so the page keeps clear of them.
  * Tablet app (KIOSK): full screen with the bars hidden (swipe from the edge shows them briefly) and the
  * screen kept on, so the kiosk, queue display or desk screen stays up all day.
+ * Both: sounds may play without a tap first; haptics come from the @capacitor/haptics plugin.
  */
 public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Sounds (queue calls, tag scans, alerts) play without a tap first, also on the unattended queue display.
+        if (getBridge() != null) getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
         if (BuildConfig.KIOSK) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             hideSystemBars();

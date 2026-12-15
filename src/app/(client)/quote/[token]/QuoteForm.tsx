@@ -1,4 +1,5 @@
 "use client";
+import { cue } from "@/lib/feedback/cue";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, SignaturePad } from "@/components/ui";
@@ -32,7 +33,8 @@ export function QuoteForm({ token, lines }: { token: string; lines: Line[] }) {
       setError(null);
       if (ids.length && !sig) return setError("Please sign to approve.");
       const r = await submitQuote(token, ids, sig);
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) { cue("error"); return setError(r.error); }
+      cue(ids.length ? "done" : "success");
       router.push(r.next);
     });
   return (

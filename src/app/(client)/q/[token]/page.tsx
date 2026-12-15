@@ -8,6 +8,7 @@ import { qrSvg } from "@/lib/qr";
 import { fmtDay, fmtTime, localDate } from "@/lib/time";
 import { ButtonLink, Card, TokenBadge } from "@/components/ui";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
+import { CueOnce } from "@/components/feedback/Cues";
 
 export const metadata = { title: "Your queue token" };
 
@@ -43,6 +44,8 @@ export default async function Page({ params }: { params: Promise<{ token: string
   return (
     <>
       <LiveRefresh />
+      {/* Called to the desk: chime and vibrate the client's phone once (again on a recall). */}
+      {b.state === "called" && <CueOnce kind="call" id={`called-${b.id}-${b.calledAt?.getTime() ?? 0}`} />}
       <div className="flex flex-col items-center gap-4 text-center">
         <span className="eyebrow">{b.kind === "time_slot" ? "Time slot token" : "Walk-in token"}</span>
         <TokenBadge token={b.token ?? "—"} size="xl" />

@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { DisplayShell } from "@/components/shell/DisplayShell";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
+import { CueOnChange, EnableSound } from "@/components/feedback/Cues";
 import { TokenBadge } from "@/components/ui";
 import { currentTenantId, db } from "@/lib/db";
 import { bookings } from "@/lib/db/schema";
@@ -21,6 +22,9 @@ export default async function Page() {
   return (
     <DisplayShell tone="dark">
       <LiveRefresh intervalMs={2000} />
+      {/* Every call or recall rings on the big screen. */}
+      <CueOnChange value={called[0] ? `${called[0].id}:${called[0].calledAt?.getTime() ?? 0}` : null} kind="call" />
+      <EnableSound />
       <div className="grid gap-8 md:grid-cols-[1.2fr_1fr] lg:gap-12">
         <section>
           <p className="eyebrow" style={{ color: "#bdbab3" }}>Now serving</p>

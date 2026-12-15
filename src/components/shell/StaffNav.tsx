@@ -7,6 +7,7 @@ import { Wordmark } from "@/components/ui/Shell";
 import { fmtWhen } from "@/lib/time";
 import { alertLabel, alertTone } from "@/lib/domain/alerts";
 import { markAlertRead, markAlertsRead } from "./actions";
+import { CueOnIncrease, SoundToggle } from "@/components/feedback/Cues";
 
 export type Section = { href: string; label: string; icon: IconName };
 export type Alert = { id: string; title: string; body: string | null; jobId: string | null; kind: string; at: string };
@@ -71,6 +72,9 @@ export function StaffNav({ sections, home, roleLabel, name, canTap, alerts, mess
 
   return (
     <div className="with-fab flex min-h-dvh flex-col bg-canvas">
+      {/* New alert or client message while on any staff screen: sound, and a vibration on phones. */}
+      <CueOnIncrease count={alerts.length} kind="alert" />
+      {messages !== null && <CueOnIncrease count={messages} kind="message" />}
       <header className="topbar">
         {/* Tablet and desktop */}
         <div className="hidden md:block">
@@ -168,6 +172,7 @@ export function StaffNav({ sections, home, roleLabel, name, canTap, alerts, mess
             {tabletApp && (
               <a href="/device?change=1" className="row"><Icon name="swap" /><span className="row-main">Switch this tablet&apos;s screen</span></a>
             )}
+            <SoundToggle className="row" />
             <form action="/staff/logout" method="post">
               <button className="row" style={{ color: "var(--danger)" }}><Icon name="logout" /><span className="row-main">Sign out</span></button>
             </form>

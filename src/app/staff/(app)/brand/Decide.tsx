@@ -15,7 +15,7 @@ export function Decide({ claimId, jobId }: { claimId: string; jobId: string }) {
   const clear = () => { setReason(""); setQuestion(""); setPhotos([]); };
   return (
     <div className="flex flex-col gap-3">
-      <Button size="lg" block variant="success" className="btn-2l" disabled={pending} onClick={() => act(() => decide(claimId, "approve", ""))}>
+      <Button size="lg" block variant="success" className="btn-2l" disabled={pending} onClick={() => act(() => decide(claimId, "approve", ""), undefined, "done")}>
         <span>Approve</span><small>reimburse the repair</small>
       </Button>
       <hr className="divider" />
@@ -23,12 +23,12 @@ export function Decide({ claimId, jobId }: { claimId: string; jobId: string }) {
         <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, e.g. impact damage, not a manufacturing defect" />
       </Field>
       <PhotoInput jobId={jobId} value={photos} onChange={setPhotos} label="Add image" max={4} />
-      <Button size="lg" block variant="danger" disabled={pending || !reason.trim()} onClick={() => act(() => decide(claimId, "reject", reason, photos), clear)}>Reject with reason</Button>
+      <Button size="lg" block variant="danger" disabled={pending || !reason.trim()} onClick={() => act(() => decide(claimId, "reject", reason, photos), clear, "success")}>Reject with reason</Button>
       {!reason.trim() && <Need>Write the reason to reject.</Need>}
       {asking ? (
         <div className="flex flex-col gap-2">
           <Input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="What do you need to see?" autoFocus />
-          <Button variant="secondary" block disabled={pending || !question.trim()} onClick={() => act(() => decide(claimId, "info", question, photos), clear)}>Send question</Button>
+          <Button variant="secondary" block disabled={pending || !question.trim()} onClick={() => act(() => decide(claimId, "info", question, photos), clear, "success")}>Send question</Button>
           {!question.trim() && <Need>Write your question.</Need>}
         </div>
       ) : (
