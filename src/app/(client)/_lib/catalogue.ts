@@ -10,7 +10,7 @@ export async function catalogue(tenantId: string): Promise<BrandOpt[]> {
   const d = db();
   const bs = await d.query.brands.findMany({ where: eq(brands.tenantId, tenantId), orderBy: asc(brands.name) });
   const ps = bs.length ? await d.query.productTypes.findMany({ where: inArray(productTypes.brandId, bs.map((b) => b.id)) }) : [];
-  return bs.map((b) => ({ id: b.id, name: b.name, products: ps.filter((p) => p.brandId === b.id).map((p) => ({ id: p.id, name: p.name, homeVisit: p.homeVisit })) }));
+  return bs.map((b) => ({ id: b.id, name: b.name, warrantyMonths: b.warrantyMonths, products: ps.filter((p) => p.brandId === b.id).map((p) => ({ id: p.id, name: p.name, homeVisit: p.homeVisit })) }));
 }
 
 export function dateOptions() {

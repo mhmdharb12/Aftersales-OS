@@ -1,7 +1,8 @@
 import "server-only";
 import { and, eq, isNull, lte } from "drizzle-orm";
 import { db } from "../db";
-import { notifications, slaRules, slaTimers } from "../db/schema";
+import { jobs, notifications, slaRules, slaTimers } from "../db/schema";
+import { waitingLabel } from "./labels";
 import { sendJobMessage } from "../jobs/transition";
 
 /** Waiting states owned by the client: the reminder is a WhatsApp message, not an in-app note. */
@@ -12,6 +13,12 @@ const CLIENT_REMINDER: Record<string, string> = { client_quote_approval: "M10", 
  * for every open SLA timer. Delayed WhatsApp messages need nothing here: the outbox only
  * hands out messages whose not_before has passed.
  */
+async function jobNo(jobId: string | null) {
+  if (!jobId) return "";
+  const j = await db().query.jobs.findFirst({ where: eq(jobs.id, jobId), columns: { number: true } });
+  return j ? `${j.number}: ` : "";
+}
+
 export async function slaTick(now = new Date()) {
   const d = db();
   const due = await d.query.slaTimers.findMany({
@@ -33,7 +40,7 @@ export async function slaTick(now = new Date()) {
         role: rule?.ownerRole,
         jobId: t.jobId,
         kind: "sla_reminder",
-        title: `Reminder: ${t.waitingOn.replace(/_/g, " ")} is due soon`,
+        title: `${await jobNo(t.jobId)}${waitingLabel(t.waitingOn)} is due soon`,
       });
       await d.update(slaTimers).set({ remindedAt: now }).where(eq(slaTimers.id, t.id));
       reminded++;
@@ -44,7 +51,7 @@ export async function slaTick(now = new Date()) {
         role: rule?.escalateToRole ?? "store_manager",
         jobId: t.jobId,
         kind: "sla_escalation",
-        title: `Overdue: ${t.waitingOn.replace(/_/g, " ")}`,
+        title: `${await jobNo(t.jobId)}${waitingLabel(t.waitingOn)} is overdue`,
       });
       await d.update(slaTimers).set({ escalatedAt: now }).where(eq(slaTimers.id, t.id));
       escalated++;

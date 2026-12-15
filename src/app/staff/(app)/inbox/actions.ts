@@ -2,12 +2,14 @@
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
+import { ACTS } from "@/lib/domain/roles";
 import { db } from "@/lib/db";
 import { clients, messages } from "@/lib/db/schema";
 import { enqueueMessage } from "@/lib/messaging/outbox";
 import { addJobEvent } from "@/lib/jobs/transition";
 
-const ROLES = ["comms", "supervisor", "store_manager", "admin"] as const;
+// Replies come from the comms team; others can read the inbox (ACTS.inbox).
+const ROLES = [...ACTS.inbox];
 
 /** Reply from the shared inbox, signed with the sender's first name (scene 10). */
 export async function reply(phone: string, jobId: string | null, text: string) {

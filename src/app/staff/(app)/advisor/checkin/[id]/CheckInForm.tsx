@@ -5,7 +5,8 @@ import { Button, Card, Choice, Field, Icon, Input, PhoneInput, ScanPrompt, Signa
 import { PhotoInput } from "@/components/staff/PhotoInput";
 import { onTag } from "@/lib/device/tag-reader";
 import type { BrandOpt } from "@/app/(client)/_lib/Intake";
-import { checkIn, checkTag, warrantyHint } from "../../actions";
+import { localDate } from "@/lib/time";
+import { checkIn, checkTag } from "../../actions";
 
 const ACCESSORIES = ["Charger / cable", "Original box", "Strap", "Cover / bag", "Lock key", "Detachable parts"];
 type Tri = "yes" | "no" | "unsure" | null;
@@ -14,6 +15,15 @@ const PATHS = {
   B: { tone: "info", name: "Warranty", title: "Workshop, line manager confirms cover", text: "The technician inspects. If the line manager confirms the fault is covered, the repair is free and starts at once. The brand claim is filed after the repair." },
   C: { tone: "warning", name: "Paid repair", title: "Quote, approve, pay, repair", text: "The technician inspects and lists the parts. The client approves the quote on their phone and pays before the repair starts." },
 } as const;
+
+/** Last day of cover: purchase date plus the warranty length. */
+function warrantyEnd(purchase: string, months: number) {
+  const d = new Date(`${purchase}T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return d.toISOString().slice(0, 10);
+}
+const fmtDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const YEARS = [1, 2, 3, 5, 10];
 
 const STEPS = ["Client", "Device", "Warranty", "Condition", "Sign + tag"] as const;
 
@@ -51,22 +61,23 @@ export function CheckInForm({ brands, booking, client }: {
   const [condition, setCondition] = useState("");
   const [photoKeys, setPhotoKeys] = useState<string[]>([]);
   const [signature, setSignature] = useState<string | null>(null);
-  const [w, setW] = useState<Tri>(null);
+  const [years, setYears] = useState<number | null>(null);
+  const [noProof, setNoProof] = useState(false);
   const [c, setC] = useState<Tri>(null);
   const [q, setQ] = useState<Tri>(null);
   const [uid, setUid] = useState<string | null>(null);
   const [tagError, setTagError] = useState<string | null>(null);
-  const [hint, setHint] = useState<{ months: number; until: string; inWarranty: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [step, setStep] = useState(0);
   const [maxStep, setMaxStep] = useState(0);
 
   const brand = brands.find((b) => b.id === brandId);
-  useEffect(() => {
-    if (!brandId || !purchaseDate) return;
-    warrantyHint(brandId, purchaseDate).then(setHint);
-  }, [brandId, purchaseDate]);
+  // Under warranty is worked out from the purchase date and the warranty length (brand default unless the invoice says otherwise).
+  const brandYears = Math.max(1, Math.round((brand?.warrantyMonths ?? 24) / 12));
+  const months = (years ?? brandYears) * 12;
+  const until = purchaseDate ? warrantyEnd(purchaseDate, months) : null;
+  const w: Tri = noProof ? "no" : until ? (until >= localDate() ? "yes" : "no") : null;
 
   // Path from the warranty answers: under warranty and covered (or unsure) = warranty; otherwise paid.
   const path = useMemo<keyof typeof PATHS | null>(() => {
@@ -91,7 +102,7 @@ export function CheckInForm({ brands, booking, client }: {
       if (!uid) return setError("Tap a blank tag on the reader.");
       const r = await checkIn({
         bookingId: booking?.id, clientId: client?.id, phone: client ? undefined : phone, email,
-        name, brandId, productTypeId, model, serial, purchaseDate, invoiceKeys, problem, accessories, condition, photoKeys, signature,
+        name, brandId, productTypeId, model, serial, purchaseDate: noProof ? "" : purchaseDate, warrantyMonths: noProof ? undefined : months, invoiceKeys, problem, accessories, condition, photoKeys, signature,
         underWarranty: w === "yes", faultCovered: w !== "yes" ? false : c === "unsure" ? null : c === "yes", quickFix: q === "yes", tagUid: uid,
       });
       if (!r.ok) return setError(r.error);
@@ -102,7 +113,7 @@ export function CheckInForm({ brands, booking, client }: {
   const missing = [
     !name.trim() ? "Enter the client's name." : !client && phone.replace(/\D/g, "").length < 8 ? "Enter the client's mobile number." : email && !/^\S+@\S+\.\S+$/.test(email) ? "Check the email address." : null,
     !brandId ? "Choose the brand." : null,
-    !path ? "Answer the warranty questions." : !q ? "Say if the client waits for a quick fix." : null,
+    w === null ? "Enter the purchase date, or tick No invoice." : !path ? "Say if the fault looks covered." : !q ? "Say if the client waits for a quick fix." : null,
     !problem.trim() ? "Describe the reported problem." : null,
     null,
   ];
@@ -118,7 +129,6 @@ export function CheckInForm({ brands, booking, client }: {
     go(step + 1);
   };
   const info = path ? PATHS[path] : null;
-  const warrantyText = hint && brandId && purchaseDate ? `${hint.months}-month warranty, until ${hint.until}` : null;
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -189,18 +199,36 @@ export function CheckInForm({ brands, booking, client }: {
         <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           <div className="flex flex-col gap-4">
             <Card className="flex flex-col gap-3">
-              <Field label="Purchase date" hint="From the invoice"><Input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} /></Field>
-              {warrantyText ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusPill tone={hint!.inWarranty ? "success" : "warning"}>{hint!.inWarranty ? "In warranty period" : "Warranty expired"}</StatusPill>
-                  <span className="body-sm muted">{warrantyText}</span>
-                </div>
-              ) : <span className="body-sm subtle">Pick the purchase date to check the brand warranty.</span>}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Purchase date" hint="From the invoice"><Input type="date" value={purchaseDate} max={localDate()} disabled={noProof} onChange={(e) => setPurchaseDate(e.target.value)} /></Field>
+                <Field label="Warranty length" hint={`${brand?.name ?? "Brand"} standard: ${brandYears} yr`}>
+                  <select className="input" value={years ?? brandYears} disabled={noProof} onChange={(e) => setYears(Number(e.target.value))}>
+                    {[...new Set([...YEARS, brandYears])].sort((a, b) => a - b).map((y) => <option key={y} value={y}>{y} {y === 1 ? "year" : "years"}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <label className="flex items-center gap-2 body-sm">
+                <input type="checkbox" checked={noProof} onChange={(e) => setNoProof(e.target.checked)} /> No invoice or purchase date (not under warranty)
+              </label>
               <Field label="Invoice"><PhotoInput kind="invoice" value={invoiceKeys} onChange={setInvoiceKeys} label="Invoice photo" max={2} /></Field>
             </Card>
           </div>
           <section className="flex flex-col gap-3">
-            <Q n={1} title="Under warranty?" help={warrantyText ? `${warrantyText}: ${hint!.inWarranty ? "in warranty" : "expired"}.` : "Purchase date and invoice against the brand warranty period."} value={w} set={(v) => { setW(v); if (v !== "yes") setC(null); }} opts={[["yes", "Yes"], ["no", "No"]]} enabled />
+            <div className="card flex flex-col gap-2" style={{ padding: 16 }}>
+              <div className="flex items-baseline gap-3">
+                <span className="num font-bold subtle">1</span>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="h3">Under warranty?</div>
+                  {w === null && <div className="body-sm muted">Worked out automatically from the purchase date and the warranty length.</div>}
+                  {w !== null && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusPill tone={w === "yes" ? "success" : "warning"}>{w === "yes" ? "Yes, under warranty" : "No, not under warranty"}</StatusPill>
+                      <span className="body-sm muted">{noProof ? "No proof of purchase." : until ? `${w === "yes" ? "Covered until" : "Expired on"} ${fmtDate(until)} (${months / 12} yr from ${fmtDate(purchaseDate)}).` : ""}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
             {w === "yes" && (
               <Q n={2} title="Does the fault look covered?" help="Manufacturing defect vs wear or impact. The line manager confirms after the inspection." value={c} set={setC} opts={[["yes", "Covered"], ["no", "Not covered"], ["unsure", "Not sure"]]} enabled />
             )}
@@ -217,7 +245,7 @@ export function CheckInForm({ brands, booking, client }: {
       )}
 
       {step === 3 && (
-        <div className="grid items-start gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
           <Card className="flex flex-col gap-4">
             <Field label="Reported problem"><textarea className="textarea" rows={3} value={problem} onChange={(e) => setProblem(e.target.value)} placeholder="What the client says is wrong" /></Field>
             <Field label="Accessories handed in">
@@ -236,7 +264,7 @@ export function CheckInForm({ brands, booking, client }: {
       )}
 
       {step === 4 && (
-        <div className="grid items-start gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
           <Card className="flex flex-col gap-4">
             {info && <span><StatusPill tone={info.tone}>{info.name}</StatusPill></span>}
             <dl className="kv">

@@ -4,6 +4,7 @@ import { Button, ButtonLink, Card, Field, Icon, Input, OtpInput, StatusPill } fr
 import { PhotoInput } from "@/components/staff/PhotoInput";
 import { PartsPicker, type CatalogPart, type EditLine } from "@/components/staff/PartsPicker";
 import { useAct } from "@/components/staff/useAct";
+import { AREA_OWNER, canAct, type ActArea } from "@/lib/domain/roles";
 import * as A from "./actions";
 
 export type PanelData = {
@@ -21,6 +22,10 @@ export type PanelData = {
   claim: { state: string; reason: string | null } | null;
   amountDue: number | null;
   escalations: { id: string; note: string | null }[];
+  /** Questions the technician asked and the line manager's answers. */
+  answers: { question: string; answer: string | null }[];
+  /** Parts for this repair: approved quote lines, or the warranty parts list. */
+  repairParts: { description: string; qty: number; kind: string }[];
 };
 
 const OPEN = (s: string) => !["collected", "cancelled"].includes(s);
@@ -30,17 +35,37 @@ function Err({ e }: { e: string | null }) {
   return e ? <p className="body-sm" style={{ color: "var(--danger)" }}>{e}</p> : null;
 }
 
-/** What the signed-in role can do next on this job. Each block maps to a scene of the demo script. */
+/** Whose step the job is waiting on, so a viewer can see who acts next. */
+function ownerOf(status: string): ActArea | null {
+  if (["checked_in", "triage", "on_hold", "inspecting", "warranty_approved", "paid", "qa_failed", "awaiting_parts", "repairing"].includes(status)) return "workshop";
+  if (["inspected", "repair_done", "quality_check"].includes(status)) return "line";
+  if (["quote_approved", ...COLLECTABLE].includes(status)) return "desk";
+  return null;
+}
+
+/**
+ * What the signed-in role can do next on this job. Each role acts only on its own steps; the
+ * line manager and store manager can open any job to view it (admin can do everything).
+ */
 export function ActionPanel(p: PanelData) {
-  const tech = ["technician", "supervisor", "admin"].includes(p.role);
-  const sup = ["supervisor", "store_manager", "admin"].includes(p.role);
-  const desk = ["advisor", "supervisor", "store_manager", "admin"].includes(p.role);
+  const tech = canAct(p.role, "workshop");
+  const sup = canAct(p.role, "line");
+  const desk = canAct(p.role, "desk");
+  const owner = ownerOf(p.status);
+  const viewOnly = owner && !canAct(p.role, owner) && OPEN(p.status);
   return (
     <div className="flex flex-col gap-4">
       {sup && p.escalations.length > 0 && <Questions {...p} />}
       {sup && <SupervisorBlock {...p} />}
       {tech && <TechBlock {...p} />}
       {desk && <DeskBlock {...p} />}
+      {canAct(p.role, "release") && !desk && COLLECTABLE.includes(p.status) && <ReleaseBlock {...p} />}
+      {viewOnly && (
+        <Card className="flex flex-col gap-1">
+          <span className="eyebrow">View only</span>
+          <p className="body-sm muted">This step is done by {AREA_OWNER[owner]}. You can follow the job here; the buttons are on their screen.</p>
+        </Card>
+      )}
       {OPEN(p.status) && <NoteBlock jobId={p.jobId} />}
     </div>
   );
@@ -71,6 +96,8 @@ function TechBlock(p: PanelData) {
   const [date, setDate] = useState("");
   const [question, setQuestion] = useState("");
   const [asked, setAsked] = useState(false);
+  const [askCover, setAskCover] = useState(false);
+  const deskCovered = p.underWarranty === true && p.faultCovered === true;
   const s = p.status;
   const covered = p.faultCovered === true;
 
@@ -92,7 +119,12 @@ function TechBlock(p: PanelData) {
         <Field label="Parts needed" hint="Pick from this product's parts. Labour is added with each part.">
           <PartsPicker catalogue={p.parts} lines={lines} onChange={setLines} />
         </Field>
-        <Button size="lg" block disabled={pending || !findings.trim()} onClick={() => act(() => A.submitFindings(p.jobId, findings, photos, lines))}>Send to line manager</Button>
+        {deskCovered && (
+          <label className="check body-sm"><input type="checkbox" checked={askCover} onChange={(e) => setAskCover(e.target.checked)} />The fault doesn&apos;t look covered: let the line manager decide</label>
+        )}
+        <Button size="lg" block disabled={pending || !findings.trim()} onClick={() => act(() => A.submitFindings(p.jobId, findings, photos, lines, askCover))}>
+          {deskCovered && !askCover ? "Done · start the free repair" : "Send to line manager"}
+        </Button>
       </>
     );
   } else if (s === "inspected") {
@@ -102,6 +134,7 @@ function TechBlock(p: PanelData) {
     body = (
       <>
         {s === "awaiting_parts" && <p className="body-sm muted">Paused, waiting for a part. Start the repair when it arrives.</p>}
+        <PartsToFit parts={p.repairParts} />
         <Button size="lg" block disabled={pending} onClick={() => act(() => A.startRepair(p.jobId))}>{s === "awaiting_parts" ? "Part arrived · start repair" : "Start repair"}</Button>
         {s !== "awaiting_parts" && (
           <details className="inset">
@@ -120,6 +153,7 @@ function TechBlock(p: PanelData) {
     title = "Repairing";
     body = (
       <>
+        <PartsToFit parts={p.repairParts} />
         <Field label="Repair notes"><textarea className="textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you did" /></Field>
         <Field label="After photos"><PhotoInput jobId={p.jobId} value={photos} onChange={setPhotos} /></Field>
         <Button size="lg" variant="success" block disabled={pending} onClick={() => act(() => A.repairDone(p.jobId, note, photos))}>Repair done</Button>
@@ -129,14 +163,23 @@ function TechBlock(p: PanelData) {
     body = <Handed title="Sent for quality check" text={`The line manager checks ${p.number} next. If it fails, it comes back to you.`} />;
   }
   // The line manager sees the technician block only when there is technician work to do.
-  if (p.role !== "technician" && (!body || ["inspected", "repair_done", "quality_check"].includes(s))) return null;
-  if (!body && !OPEN(s)) return null;
+  if (!body) return null;
   const canAsk = OPEN(s) && !["inspected", "repair_done", "quality_check", ...COLLECTABLE].includes(s) && p.role === "technician";
   return (
     <Card className="flex flex-col gap-3">
       <span className="eyebrow">{title}</span>
       {body ?? <p className="body-sm muted">Nothing to do on this job right now.</p>}
       <Err e={error} />
+      {p.answers.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {p.answers.map((a, i) => (
+            <div key={i} className="inset body-sm">
+              <div className="muted">You asked: {a.question}</div>
+              <div className="mt-1">{a.answer ? <><b>Line manager:</b> {a.answer}</> : <span className="subtle">Waiting for the answer…</span>}</div>
+            </div>
+          ))}
+        </div>
+      )}
       {canAsk && (
         asked ? <p className="body-sm muted">Question sent. The answer appears in your notifications.</p> : (
           <details>
@@ -264,16 +307,46 @@ function DeskBlock(p: PanelData) {
         </>
       )}
       <Err e={error} />
-      {["supervisor", "store_manager", "admin"].includes(p.role) && (
-        <details>
-          <summary className="body-sm subtle">Release without code (line manager)</summary>
-          <div className="mt-2 flex flex-col gap-2">
-            <Input value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Reason" />
-            <Button variant="secondary" block disabled={pending || !override} onClick={() => act(() => A.collect(p.jobId, null, override))}>Release</Button>
-          </div>
-        </details>
-      )}
+      {canAct(p.role, "release") && <ReleaseForm jobId={p.jobId} />}
     </Card>
+  );
+}
+
+/** Line manager / store manager: hand an item back when the client can't show the code. */
+function ReleaseForm({ jobId }: { jobId: string }) {
+  const { act, pending, error } = useAct();
+  const [override, setOverride] = useState("");
+  return (
+    <details>
+      <summary className="body-sm subtle">Release without the code</summary>
+      <div className="mt-2 flex flex-col gap-2">
+        <Input value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Reason, e.g. client lost their phone, ID checked" />
+        <Button variant="secondary" block disabled={pending || !override.trim()} onClick={() => act(() => A.releaseWithoutCode(jobId, override))}>Release</Button>
+        <Err e={error} />
+      </div>
+    </details>
+  );
+}
+
+function ReleaseBlock(p: PanelData) {
+  return (
+    <Card className="flex flex-col gap-3">
+      <span className="eyebrow">Collection</span>
+      <p className="body-sm muted">The front desk hands it over with the client&apos;s code.</p>
+      <ReleaseForm jobId={p.jobId} />
+    </Card>
+  );
+}
+
+/** The parts the technician fits on this repair (approved by the client, or the warranty parts list). */
+function PartsToFit({ parts }: { parts: PanelData["repairParts"] }) {
+  const ps = parts.filter((x) => x.kind === "part");
+  if (!ps.length) return <p className="body-sm subtle">No parts listed for this repair.</p>;
+  return (
+    <div className="inset flex flex-col gap-1">
+      <span className="body-sm font-semibold">Parts for this repair</span>
+      {ps.map((x, i) => <div key={i} className="flex justify-between gap-2 body-sm"><span>{x.description}</span><span className="num muted">× {x.qty}</span></div>)}
+    </div>
   );
 }
 
