@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Button, Choice, Field, Input, OtpInput, PhoneInput, Segmented } from "@/components/ui";
 import { bookSlot, getSlots, joinQueue, requestHomeVisit, sendCode } from "./actions";
 
-export type BrandOpt = { id: string; name: string; products: { id: string; name: string; homeVisit: boolean }[] };
+export type BrandOpt = { id: string; name: string; warrantyMonths?: number; products: { id: string; name: string; homeVisit: boolean }[] };
 type Mode = "book" | "walkin" | "home";
 
 /**

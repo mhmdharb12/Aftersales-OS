@@ -1,3 +1,4 @@
+import { waitingLabel } from "@/lib/sla/labels";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -31,7 +32,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     d.query.slaTimers.findMany({ where: and(eq(slaTimers.jobId, job.id), isNull(slaTimers.stoppedAt)) }),
     latestQuote(job.id),
     latestClaim(job.id),
-    d.query.escalations.findMany({ where: and(eq(escalations.jobId, job.id), eq(escalations.state, "open")) }),
+    d.query.escalations.findMany({ where: eq(escalations.jobId, job.id), orderBy: asc(escalations.createdAt) }),
   ]);
   const lines = quote ? await quoteLinesOf(quote.id) : [];
   const catalogue = device?.productTypeId
@@ -60,12 +61,12 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             {job.triagePath && <StatusPill tone="neutral" dot={false}>{PATH_LABEL[job.triagePath]}</StatusPill>}
             {job.quickFix && OPEN(job.status) && <StatusPill tone="warning">Client waiting</StatusPill>}
           </div>
-          <div className="mt-1 body-sm font-semibold truncate">{brand?.name} {product?.name}{device?.model ? ` · ${device.model}` : ""}</div>
-          <div className="body-sm muted truncate">{client.name ?? client.phone}{tag ? <> · tag <span className="num">{tag.uid}</span></> : ""}</div>
+          <div className="mt-1 body-sm font-semibold line-clamp-2" style={{ overflowWrap: "anywhere" }}>{brand?.name} {product?.name}{device?.model ? ` · ${device.model}` : ""}</div>
+          <div className="body-sm muted" style={{ overflowWrap: "anywhere" }}>{client.name ?? client.phone}{tag ? <> · tag <span className="num" style={{ whiteSpace: "nowrap" }}>{tag.uid}</span></> : ""}</div>
         </div>
         {timers.map((t) => (
-          <div key={t.id} className="flex flex-col items-end gap-1">
-            <span className="body-sm subtle">{t.waitingOn.replace(/_/g, " ")}</span>
+          <div key={t.id} className="flex items-center gap-2">
+            <span className="body-sm subtle">{waitingLabel(t.waitingOn)}</span>
             <SlaTimer startedAt={t.startedAt} dueAt={t.dueAt} />
           </div>
         ))}
@@ -172,7 +173,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             parts={catalogue}
             claim={claim ? { state: claim.state, reason: claim.reason } : null}
             amountDue={quote?.approvedTotal ?? null}
-            escalations={escs.map((e) => ({ id: e.id, note: e.note }))}
+            escalations={escs.filter((e) => e.state === "open").map((e) => ({ id: e.id, note: e.note }))}
+            answers={staff.role === "technician" ? escs.map((e) => { const [q, a] = (e.note ?? "").split("\n→ "); return { question: q, answer: e.state === "resolved" ? a ?? "" : null }; }) : []}
+            repairParts={quote && ["draft", "approved", "partially_approved"].includes(quote.state) ? lines.filter((l) => quote.state === "draft" || l.accepted).map((l) => ({ description: l.description, qty: l.qty, kind: l.kind })) : []}
           />
         </section>
       </div>

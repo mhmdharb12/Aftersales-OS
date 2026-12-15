@@ -208,6 +208,8 @@ export const devices = sqliteTable("devices", {
   model: text("model"),
   serial: text("serial"),
   purchaseDate: text("purchase_date"),
+  /** Warranty length for this item (from the invoice; the brand default when not given). */
+  warrantyMonths: integer("warranty_months"),
   invoiceFileKey: text("invoice_file_key"),
   createdAt: createdAt(),
 });

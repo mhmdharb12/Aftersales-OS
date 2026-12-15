@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { requireStaff } from "@/lib/auth/session";
+import { canAct } from "@/lib/domain/roles";
 import { db } from "@/lib/db";
 import { bookings, brands, clients, jobs, productTypes, slaTimers } from "@/lib/db/schema";
 import { waitingLine } from "@/lib/queue";
@@ -18,8 +19,10 @@ const TABS = [["queue", "Queue"], ["collect", "Collection"], ["home", "Home visi
 export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const s = await requireStaff(["advisor", "supervisor", "store_manager", "admin"]);
   const tab = (await searchParams).tab ?? "queue";
+  const viewOnly = !canAct(s.role, "desk");
   return (
-    <div className="flex flex-col gap-4">
+    <div className={`flex flex-col gap-4 ${viewOnly ? "view-only" : ""}`}>
+      {viewOnly && <p className="inset body-sm"><b>View only.</b> The front desk calls tokens and checks clients in; you can follow the queue here.</p>}
       <LiveRefresh />
       <TagListener />
       <div className="flex flex-wrap items-center gap-3">
@@ -27,7 +30,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
           {TABS.map(([k, l]) => <Link key={k} href={`/staff/advisor?tab=${k}`} aria-current={tab === k ? "true" : undefined}>{l}</Link>)}
         </nav>
         <span className="flex-1" />
-        <ButtonLink href="/staff/advisor/checkin/new" variant="secondary" size="sm">New check-in without token</ButtonLink>
+        <ButtonLink href="/staff/advisor/checkin/new" variant="secondary" size="sm" className="desk-act">New check-in without token</ButtonLink>
       </div>
       {tab === "queue" ? <Queue tenantId={s.tenantId} /> : tab === "collect" ? <Collection tenantId={s.tenantId} /> : <HomeVisits tenantId={s.tenantId} />}
     </div>
@@ -82,8 +85,8 @@ async function Queue({ tenantId }: { tenantId: string }) {
               <div className="h3">{nm.get(current.clientId ?? "") ?? "Client"}</div>
               <div className="body-sm muted">{product(current)} · {current.kind === "time_slot" && current.slotStart ? `${fmtTime(current.slotStart)} slot` : "Walk-in"}</div>
             </div>
-            <ButtonLink href={`/staff/advisor/checkin/${current.id}`} size="lg" block>Start check-in</ButtonLink>
-            <div className="grid grid-cols-2 gap-2">
+            <ButtonLink href={`/staff/advisor/checkin/${current.id}`} size="lg" block className="desk-act">Start check-in</ButtonLink>
+            <div className="desk-act grid grid-cols-2 gap-2">
               <form action={async () => { "use server"; await callBooking(current.id); }}><Button variant="secondary" block>Recall</Button></form>
               <form action={async () => { "use server"; await markNoShow(current.id); }}><Button variant="secondary" block>No-show</Button></form>
             </div>
@@ -94,10 +97,10 @@ async function Queue({ tenantId }: { tenantId: string }) {
             <p className="body-sm muted">No one yet. Call the next token, then scan the client&apos;s QR code.</p>
           </div>
         )}
-        <form action={async () => { "use server"; await callNext(); }}>
+        <form className="desk-act" action={async () => { "use server"; await callNext(); }}>
           <Button variant="accent" size="xl" block disabled={!line.length}>{line.length ? `Call next · ${line[0].token}` : "No one waiting"}</Button>
         </form>
-        <AdvisorScan />
+        <div className="desk-act"><AdvisorScan /></div>
         {others.length > 0 && (
           <div className="card card-flush">
             <div className="card-hd"><span className="eyebrow">Also called</span></div>
@@ -105,7 +108,7 @@ async function Queue({ tenantId }: { tenantId: string }) {
               <div key={b.id} className="row">
                 <TokenBadge token={b.token ?? ""} />
                 <span className="row-main body-sm">{nm.get(b.clientId ?? "") ?? "Client"}</span>
-                <ButtonLink href={`/staff/advisor/checkin/${b.id}`} size="sm" variant="secondary">Check in</ButtonLink>
+                <ButtonLink href={`/staff/advisor/checkin/${b.id}`} size="sm" variant="secondary" className="desk-act">Check in</ButtonLink>
               </div>
             ))}
           </div>
@@ -136,7 +139,7 @@ async function Queue({ tenantId }: { tenantId: string }) {
                     <td className="t-hide-sm hidden lg:table-cell">{product(b)}</td>
                     <td className="num">{fmtTime(b.arrivedAt ?? b.createdAt)}</td>
                     <td>{t ? <SlaTimer startedAt={t.startedAt} dueAt={t.dueAt} /> : <span className="body-sm muted">{minutesAgo(b.arrivedAt ?? b.createdAt)} min</span>}</td>
-                    <td style={{ textAlign: "end" }}><form action={async () => { "use server"; await callBooking(b.id); }}><Button size="sm" variant="secondary">Call</Button></form></td>
+                    <td style={{ textAlign: "end" }}><form className="desk-act" action={async () => { "use server"; await callBooking(b.id); }}><Button size="sm" variant="secondary">Call</Button></form></td>
                   </tr>
                 );
               })}
@@ -173,15 +176,16 @@ async function Collection({ tenantId }: { tenantId: string }) {
   const ready = await jobRows(tenantId, ["ready", "quote_declined", "not_repairable"]);
   const toPay = await jobRows(tenantId, ["quote_approved"]);
   const Row = ({ j }: { j: (typeof ready)[number] }) => (
-    <Link href={`/staff/jobs/${j.id}`} className="row" style={{ textDecoration: "none", color: "inherit" }}>
-      <b className="num">{j.number}</b>
-      <span className="row-main">{j.clientName}</span>
-      <StatusPill status={j.status} />
-      {j.readyAt && <span className="body-sm subtle">{minutesAgo(j.readyAt)} min</span>}
+    <Link href={`/staff/jobs/${j.id}`} className="row" style={{ textDecoration: "none", color: "inherit", alignItems: "flex-start" }}>
+      <span className="row-main flex flex-col gap-1">
+        <span className="flex flex-wrap items-center gap-2"><b className="num">{j.number}</b><StatusPill status={j.status} /></span>
+        <span className="body-sm truncate">{j.clientName}</span>
+      </span>
+      {j.readyAt && <span className="body-sm subtle" style={{ whiteSpace: "nowrap" }}>{minutesAgo(j.readyAt)} min</span>}
     </Link>
   );
   return (
-    <div className="grid items-start gap-4 md:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
       <Card flush>
         <CardHeader title={`Ready to collect (${ready.length})`} action={<span className="body-sm muted">Tap the tag to open</span>} />
         <div className="list">{ready.length ? ready.map((j) => <Row key={j.id} j={j} />) : <p className="row muted body-sm">Nothing waiting.</p>}</div>

@@ -30,7 +30,8 @@
 /* ---------- Surfaces ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-5); }
 .card-flush { padding: 0; overflow: clip; }
-.card-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-block-end: 1px solid var(--line); }
+.card-hd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--space-3); padding: var(--space-4) var(--space-5); border-block-end: 1px solid var(--line); }
+.card-hd > * { min-width: 0; }
 .card-bd { padding: var(--space-4) var(--space-5); }
 .sheet { background: var(--surface); border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: var(--shadow-3); padding: var(--space-6); }
 .divider { height: 1px; background: var(--line); border: 0; margin: 0; }
@@ -245,3 +246,30 @@
 .pin { width: 100%; max-width: 240px; height: 60px; text-align: center; font: 600 28px/1 var(--font-body); letter-spacing: 0.6em; padding-inline-start: 0.6em; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); }
 @media (max-width: 767px) { .pin.pin-wide { max-width: none; } }
 @media (max-width: 767px) { .stepper .st:not(.now) .lbl { display: none; } .stepper .sep { width: 8px; } }
+.view-only .desk-act { display: none !important; }
+
+/* Alerts bell */
+.bell-btn { position: relative; }
+.bell-count { position: absolute; top: -4px; inset-inline-end: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.phone-top .bell-btn { width: 36px; height: 36px; }
+.alerts-sheet { max-height: 80dvh; }
+.alerts-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-inline: calc(var(--space-2) * -1); }
+.alert-item { display: flex; flex-direction: column; gap: 4px; padding: 10px var(--space-2); border-radius: var(--radius-md); text-decoration: none; color: inherit; overflow-wrap: anywhere; }
+.alert-item:hover { background: var(--canvas); }
+
+/* Long text: timers never wrap; pills inside cards may wrap instead of spilling out. */
+.sla { white-space: nowrap; flex: none; }
+.jobcard { min-width: 0; overflow-wrap: anywhere; }
+.jobcard .pill, .card .pill { max-width: 100%; }
+.jobcard .pill { height: auto; min-height: 22px; padding-block: 3px; white-space: normal; line-height: 1.2; }
+.lane-hd { gap: 8px; align-items: flex-start; }
+.lane-hd .eyebrow { line-height: 1.3; }
+.fab-nav { transition: transform 0.2s ease, opacity 0.2s ease; }
+.fab-nav.fab-hidden { transform: translateY(calc(100% + 24px + var(--sa-bottom))); opacity: 0; pointer-events: none; }
+/* On tablets and desktops the account and alert sheets drop down from the top bar instead of covering the width. */
+@media (min-width: 768px) {
+  .sheet-backdrop:has(.sheet-pop) { align-items: flex-start; justify-content: flex-end; }
+  .sheet-backdrop .sheet.sheet-pop { width: 24rem; max-width: calc(100vw - 32px); margin: calc(64px + var(--sa-top)) 16px 0 0; border-radius: var(--radius-xl); padding-block-end: var(--space-6); }
+}
+.aos a.alert-item { color: var(--ink); }
+.card { min-width: 0; }

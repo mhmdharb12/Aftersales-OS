@@ -22,3 +22,23 @@ export const ROLE_ACCESS: Record<string, StaffRole[]> = {
   "/staff/brand": ["brand", "admin"],
   "/staff/jobs": ["advisor", "technician", "supervisor", "comms", "store_manager", "admin"],
 };
+
+/**
+ * Who may ACT in each area. Viewing follows ROLE_ACCESS (line manager and store manager can open
+ * other roles' screens), but only the owner of a step can press its buttons. Admin can do all.
+ */
+export const ACTS = {
+  desk: ["advisor", "admin"],
+  workshop: ["technician", "admin"],
+  line: ["supervisor", "admin"],
+  inbox: ["comms", "admin"],
+  release: ["supervisor", "store_manager", "admin"],
+  manager: ["store_manager", "admin"],
+  brand: ["brand", "admin"],
+} as const satisfies Record<string, readonly StaffRole[]>;
+export type ActArea = keyof typeof ACTS;
+export const canAct = (role: string, area: ActArea) => (ACTS[area] as readonly string[]).includes(role);
+export const AREA_OWNER: Record<ActArea, string> = {
+  desk: "the service advisor", workshop: "the technician", line: "the line manager", inbox: "the comms team",
+  release: "the line manager", manager: "the store manager", brand: "the brand principal",
+};
