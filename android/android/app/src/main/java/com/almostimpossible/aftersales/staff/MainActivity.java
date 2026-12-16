@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AppUpdaterPlugin.class); // one-tap updates (see AppUpdaterPlugin)
         super.onCreate(savedInstanceState);
         // Sounds (queue calls, tag scans, alerts) play without a tap first, also on the unattended queue display.
         if (getBridge() != null) getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);

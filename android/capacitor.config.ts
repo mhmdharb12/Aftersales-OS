@@ -15,8 +15,9 @@ const config: CapacitorConfig = {
   appId: "com.almostimpossible.aftersales.staff",
   appName: kind === "tablet" ? "Jashanmal Service Tablet" : "Jashanmal Service Staff",
   webDir: "www", // offline fallback page only
-  // The web app reads this to know it runs in the phone or tablet app (e.g. "Switch screen" on tablets).
-  appendUserAgent: `JashanmalApp/${kind}`,
+  // The web app reads this to know it runs in the phone or tablet app (e.g. "Switch screen" on tablets)
+  // and which build it is, to offer one-tap updates (build number = the workflow run, also the versionCode).
+  appendUserAgent: `JashanmalApp/${kind} JashanmalBuild/${process.env.GITHUB_RUN_NUMBER || "0"}`,
   server: {
     url,
     cleartext: false,

@@ -48,3 +48,7 @@ jobs:
           npx --yes wrangler@4 r2 object put aftersales-os-files/public/jashanmal-tablet-app.apk --remote \
             --file android/app/build/outputs/apk/tablet/debug/app-tablet-debug.apk \
             --content-type application/vnd.android.package-archive
+          # Last, so apps only see the new build number once both APKs are up (they then offer the update).
+          echo "{\"build\": $GITHUB_RUN_NUMBER}" > app-version.json
+          npx --yes wrangler@4 r2 object put aftersales-os-files/public/app-version.json --remote \
+            --file app-version.json --content-type application/json
