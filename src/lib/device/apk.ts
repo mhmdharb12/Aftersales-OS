@@ -10,6 +10,9 @@ export async function apkResponse(key: "staff" | "tablet") {
       "content-type": "application/vnd.android.package-archive",
       "content-disposition": `attachment; filename="${name}"`,
       "content-length": String(obj.size),
+      // The Next.js layer drops Content-Length (it streams the file in chunks), so the in-app
+      // updater reads the size from this header to show its progress.
+      "x-apk-size": String(obj.size),
       "cache-control": "no-store",
     },
   });

@@ -53,8 +53,13 @@ public class AppUpdaterPlugin extends Plugin {
                 c.setInstanceFollowRedirects(true);
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(30000);
+                c.setRequestProperty("Accept-Encoding", "identity");
                 if (c.getResponseCode() != 200) throw new Exception("server said " + c.getResponseCode());
                 long total = c.getContentLengthLong();
+                // The site streams the file without Content-Length; it sends the size in X-Apk-Size.
+                if (total <= 0) {
+                    try { total = Long.parseLong(c.getHeaderField("X-Apk-Size")); } catch (Exception ignored) { total = -1; }
+                }
                 try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(apk)) {
                     byte[] buf = new byte[65536];
                     long done = 0;
@@ -78,7 +83,9 @@ public class AppUpdaterPlugin extends Plugin {
                 Intent i = new Intent(Intent.ACTION_VIEW);
                 i.setDataAndType(uri, "application/vnd.android.package-archive");
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(i);
+                // Open the installer from the screen's own thread (some devices ignore it from a background thread).
+                if (getActivity() != null) getActivity().runOnUiThread(() -> getActivity().startActivity(i));
+                else ctx.startActivity(i);
                 JSObject r = new JSObject();
                 r.put("status", "installing");
                 call.resolve(r);

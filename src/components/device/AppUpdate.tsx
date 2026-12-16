@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 type Updater = {
   install(o: { url: string }): Promise<{ status: "installing" | "permission" }>;
-  addListener(e: "progress", cb: (p: { percent: number }) => void): Promise<{ remove(): void }>;
+  addListener(e: "progress", cb: (p: { percent: number }) => void): Promise<{ remove(): void }> | { remove(): void };
 };
 const updater = () =>
   (globalThis as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor?.Plugins?.AppUpdater as Updater | undefined;
@@ -49,15 +49,25 @@ export function AppUpdate() {
   const go = async () => {
     if (!plugin) return;
     setState("busy");
-    setPct(0);
-    const sub = await plugin.addListener("progress", (p) => setPct(p.percent)).catch(() => null);
+    setPct(null);
+    // Progress is a bonus: never wait on the listener before starting the download (older app builds
+    // send no progress when the size is unknown). A watchdog ends a download that never finishes.
+    let sub: { remove(): void } | null = null;
     try {
-      const r = await plugin.install({ url });
+      void Promise.resolve(plugin.addListener("progress", (p) => setPct(p.percent))).then((s) => { sub = s; }, () => {});
+    } catch { /* no progress events */ }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const r = await Promise.race([
+        plugin.install({ url }),
+        new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("timeout")), 4 * 60_000); }),
+      ]);
       setState(r.status === "permission" ? "allow" : "idle");
     } catch {
       setState("error");
     } finally {
-      sub?.remove();
+      clearTimeout(timer);
+      (sub as { remove(): void } | null)?.remove();
       setPct(null);
     }
   };
@@ -68,7 +78,7 @@ export function AppUpdate() {
         <div className="font-semibold">New app version</div>
         <div className="body-sm" style={{ opacity: 0.85 }}>
           {!plugin ? <>Last manual update: open <b>{location.host}/download</b> in Chrome and install it. Future updates are one tap.</>
-            : state === "busy" ? `Downloading… ${pct ?? 0}%`
+            : state === "busy" ? (pct ? `Downloading… ${pct}%` : "Downloading… the installer opens in a moment.")
             : state === "allow" ? "Turn on “Allow from this source”, go back, then tap Update again."
             : state === "error" ? "Download failed. Check the Wi-Fi and try again."
             : "Tap Update, then Install. Takes about a minute."}
