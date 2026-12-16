@@ -4,7 +4,7 @@ import Link from "next/link";
 const groups = {
   Client: [["/book", "Book a visit"], ["/kiosk", "Walk-in kiosk"], ["/verify", "Verify phone (OTP)"]],
   Staff: [["/staff/login", "Staff sign in"], ["/staff/tap", "Tap a tag"], ["/download", "Download the phone and tablet apps"]],
-  Displays: [["/display/queue", "Queue display"], ["/device?change=1", "Tablet setup (pick the screen)"]],
+  Displays: [["/display/queue", "Queue display"], ["/tv", "Queue on a TV (LG and other smart TVs)"], ["/device?change=1", "Tablet setup (pick the screen)"]],
   System: [["/api/health", "Health check"]],
 };
 
