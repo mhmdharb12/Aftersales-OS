@@ -222,7 +222,7 @@ export async function qaPass(s: Staff, jobId: string, checklist: string[]) {
   await stopTimers({ jobId, waitingOn: "qa" });
   await transitionJob({ jobId, to: "quality_check", actor: staffActor(s), note: `QA passed: ${checklist.join(", ")}` });
   await transitionJob({ jobId, to: "ready", actor: { type: "system" } });
-  await startTimer({ tenantId: s.tenantId, waitingOn: "collection", jobId });
+  await scheduleCollectionReminders(jobId);
   // Covered repair: claim the cost back from the brand now. The client is never waiting on this.
   if (j.faultCovered && !(await latestClaim(jobId))) await fileClaim(s, j);
 }
@@ -242,7 +242,7 @@ export async function notRepairable(s: Staff, jobId: string, reason: string) {
   must(reason.trim(), "Give the reason.");
   await stopTimers({ jobId });
   await transitionJob({ jobId, to: "not_repairable", actor: staffActor(s), note: reason, vars: { reason } });
-  await startTimer({ tenantId: s.tenantId, waitingOn: "collection", jobId });
+  await scheduleCollectionReminders(jobId);
 }
 
 // ─── Brand principal ─────────────────────────────────────────────────────────
@@ -292,7 +292,7 @@ export async function answerQuote(clientId: string, quoteId: string, acceptedIds
   await cancelQueued(j.id, ["M10"]);
   if (!accepted.length) {
     await transitionJob({ jobId: j.id, to: "quote_declined", actor: { type: "client", id: clientId }, note: "Client declined the quote" });
-    await startTimer({ tenantId: j.tenantId, waitingOn: "collection", jobId: j.id });
+    await scheduleCollectionReminders(j.id);
     return { state, total: 0 };
   }
   await transitionJob({
@@ -331,19 +331,19 @@ export async function sendCollectionCode(s: Staff, jobId: string) {
 }
 
 /** Closes the job with the client's code (scene 15), or a supervisor override with a reason. */
-export async function collect(s: Staff & { role: string }, jobId: string, code: string | null, overrideReason?: string) {
+export async function collect(s: Staff & { role: string }, jobId: string, code: string | null, overrideReason?: string, approver?: { id: string; name: string }) {
   const j = await job(jobId);
   expect(j.status, COLLECTABLE);
   const c = await db().query.clients.findFirst({ where: (x, { eq }) => eq(x.id, j.clientId) });
   must(c, "Client not found");
   if (overrideReason) {
-    must(["supervisor", "store_manager", "admin"].includes(s.role), "Only a line manager can close without the code.");
+    must(approver || ["store_manager", "admin"].includes(s.role), "Only the store manager can release without the code.");
   } else {
     must(code && (await verifyOtp({ tenantId: j.tenantId, phone: c.phone, purpose: "collection", code, jobId })), "That code didn't match. Ask the client to read the latest code.");
   }
   await stopTimers({ jobId });
   await cancelQueued(jobId, ["M19"]);
-  await transitionJob({ jobId, to: "collected", actor: staffActor(s), note: overrideReason ? `Released without code: ${overrideReason}` : "Collection code verified" });
+  await transitionJob({ jobId, to: "collected", actor: staffActor(s), note: overrideReason ? `Released without code${approver ? ` (approved by ${approver.name})` : ""}: ${overrideReason}` : "Collection code verified" });
   await db().update(tags).set({ state: "free", jobId: null }).where(eq(tags.jobId, jobId));
   // Feedback link one hour later (a minute in demo mode).
   await sendJobMessage(jobId, "M23", undefined, new Date(Date.now() + (isDemo() ? 60_000 : 3_600_000)));
@@ -359,6 +359,13 @@ export async function leaveFeedback(clientId: string, jobId: string, stars: numb
   else await d.insert(feedback).values({ jobId, stars, tags: tags_, comment });
   await addJobEvent({ jobId, type: "note", actorType: "client", actorId: clientId, note: `Rated ${stars}/5${comment ? `: "${comment}"` : ""}`, clientVisible: false });
   if (stars <= 3) await notify({ tenantId: j.tenantId, role: "store_manager", jobId, kind: "low_score", title: `${j.number} rated ${stars}/5`, body: comment });
+}
+
+/** Collection has no deadline: the client just gets friendly WhatsApp reminders (day 3, 7 and 14; 10 minutes in demo mode). */
+async function scheduleCollectionReminders(jobId: string) {
+  await cancelQueued(jobId, ["M19"]);
+  const offsets = isDemo() ? [10 * 60_000] : [3, 7, 14].map((d) => d * 86_400_000);
+  for (const ms of offsets) await sendJobMessage(jobId, "M19", undefined, new Date(Date.now() + ms));
 }
 
 /** Drops scheduled messages that no longer apply (quote reminders after an answer, collection reminders after pickup). */

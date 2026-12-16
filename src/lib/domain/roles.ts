@@ -34,7 +34,7 @@ export const ACTS = {
   workshop: ["technician", "admin"],
   line: ["supervisor", "admin"],
   inbox: ["comms", "admin"],
-  release: ["supervisor", "store_manager", "admin"],
+  release: ["store_manager", "admin"],
   manager: ["store_manager", "admin"],
   brand: ["brand", "admin"],
   sales: ["sales", "admin"],
@@ -43,5 +43,5 @@ export type ActArea = keyof typeof ACTS;
 export const canAct = (role: string, area: ActArea) => (ACTS[area] as readonly string[]).includes(role);
 export const AREA_OWNER: Record<ActArea, string> = {
   desk: "the service advisor", workshop: "the technician", line: "the line manager", inbox: "the comms team",
-  release: "the line manager", manager: "the store manager", brand: "the brand principal", sales: "the sales counter",
+  release: "the store manager", manager: "the store manager", brand: "the brand principal", sales: "the sales counter",
 };

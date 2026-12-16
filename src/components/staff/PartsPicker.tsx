@@ -3,7 +3,11 @@ import { useMemo, useState } from "react";
 import { Button, Input } from "@/components/ui";
 
 export type EditLine = { kind: "part" | "labour" | "other"; description: string; qty: number; unitPrice: number };
-export type CatalogPart = { id: string; name: string; price: number; labourName: string | null; labourPrice: number };
+export type CatalogPart = { id: string; name: string; price: number; labourName: string | null; labourPrice: number; uses?: number };
+
+/** Up to this many parts show as chips. Longer lists get a search box and the most used parts first. */
+const CHIPS_MAX = 10;
+const TOP = 8;
 
 /** A part and the labour that comes with it, shown and removed together. */
 type Group = { part: EditLine; labour: EditLine | null; custom: boolean };
@@ -41,6 +45,14 @@ export function PartsPicker({ catalogue, lines, onChange, canPrice = false }: { 
   const groups = useMemo(() => toGroups(lines, catalogue), [lines, catalogue]);
   const [custom, setCustom] = useState(false);
   const [customName, setCustomName] = useState("");
+  const [q, setQ] = useState("");
+  const [all, setAll] = useState(false);
+  const long = catalogue.length > CHIPS_MAX;
+  // Most used first (ties keep the catalogue order); search matches every word anywhere in the name.
+  const ranked = useMemo(() => catalogue.map((c, i) => ({ c, i })).sort((a, b) => (b.c.uses ?? 0) - (a.c.uses ?? 0) || a.i - b.i).map((x) => x.c), [catalogue]);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = words.length ? ranked.filter((c) => words.every((w) => c.name.toLowerCase().includes(w))) : null;
+  const shown = !long ? catalogue : found ?? (all ? [...ranked].sort((a, b) => a.name.localeCompare(b.name)) : ranked.slice(0, TOP));
   const set = (gs: Group[]) => onChange(toLines(gs));
   const total = lines.reduce((a, l) => a + (l.qty || 0) * (l.unitPrice || 0), 0);
 
@@ -102,14 +114,22 @@ export function PartsPicker({ catalogue, lines, onChange, canPrice = false }: { 
         </div>
       ))}
 
-      <div className="part-pick" role="group" aria-label="Add part">
-        {catalogue.map((c) => (
-          <button key={c.id} type="button" className={`part-chip ${added.has(c.name) ? "on" : ""}`} onClick={() => add(c.id)}>
+      {long && (
+        <div className="part-search">
+          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${catalogue.length} parts`} aria-label="Search parts" />
+          {!found && <span className="body-sm subtle">{all ? `All ${catalogue.length} parts, A to Z` : "Most used"}</span>}
+          {found && <span className="body-sm subtle">{found.length ? `${found.length} found` : "No part matches. Add it as a part not in the list."}</span>}
+        </div>
+      )}
+      <div className={`part-pick ${long && (all || found) ? "part-pick-scroll" : ""}`} role="group" aria-label="Add part">
+        {shown.map((c) => (
+          <button key={c.id} type="button" className={`part-chip ${added.has(c.name) ? "on" : ""}`} onClick={() => { add(c.id); if (found) setQ(""); }}>
             <span>+ {c.name}</span>
             {canPrice && <span className="num muted">{money(c.price)}</span>}
           </button>
         ))}
-        <button type="button" className={`part-chip ${custom ? "on" : ""}`} onClick={() => setCustom(!custom)}><span>+ Part not in the list</span></button>
+        {long && !found && <button type="button" className="part-chip part-more" onClick={() => setAll(!all)}><span>{all ? "Show fewer" : `All ${catalogue.length} parts`}</span></button>}
+        <button type="button" className={`part-chip ${custom ? "on" : ""}`} onClick={() => { setCustom(!custom); if (!custom && q) setCustomName(q); }}><span>+ Part not in the list</span></button>
       </div>
       {custom && (
         <div className="flex gap-2">

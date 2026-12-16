@@ -15,9 +15,9 @@ export type Alert = { id: string; title: string; body: string | null; jobId: str
 
 function Bell({ count, onClick, open }: { count: number; onClick: () => void; open: boolean }) {
   return (
-    <button type="button" className="icon-btn bell-btn" aria-current={open ? "page" : undefined} onClick={onClick} title="Alerts" aria-label={`Alerts, ${count} unread`}>
+    <button type="button" className={`icon-btn bell-btn${count > 0 ? " has-count" : ""}`} aria-current={open ? "page" : undefined} onClick={onClick} title="Alerts" aria-label={`Alerts, ${count} unread`}>
       <Icon name="bell" />
-      {count > 0 && <span className="bell-count">{count > 9 ? "9+" : count}</span>}
+      {count > 0 && <span className="bell-count">{count > 99 ? "99+" : count}</span>}
     </button>
   );
 }
@@ -25,9 +25,9 @@ function Bell({ count, onClick, open }: { count: number; onClick: () => void; op
 /** Client WhatsApp conversations waiting for a reply: opens the shared inbox. */
 function Messages({ count, on }: { count: number; on: boolean }) {
   return (
-    <Link href="/staff/inbox" className="icon-btn bell-btn" aria-current={on ? "page" : undefined} title="Client messages" aria-label={`Client messages, ${count} waiting`}>
+    <Link href="/staff/inbox" className={`icon-btn bell-btn msgs${count > 0 ? " has-count" : ""}`} aria-current={on ? "page" : undefined} title="Client messages" aria-label={`Client messages, ${count} waiting`}>
       <Icon name="chat" />
-      {count > 0 && <span className="bell-count" style={{ background: "var(--info)" }}>{count > 9 ? "9+" : count}</span>}
+      {count > 0 && <span className="bell-count">{count > 99 ? "99+" : count}</span>}
     </Link>
   );
 }
