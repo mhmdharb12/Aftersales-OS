@@ -12,14 +12,17 @@ export async function GET(req: Request) {
     where: and(
       eq(messages.direction, "out"),
       eq(messages.channel, "beeper"),
-      eq(messages.state, "queued"),
-      or(isNull(messages.notBefore), lte(messages.notBefore, now)),
+      or(
+        and(eq(messages.state, "queued"), or(isNull(messages.notBefore), lte(messages.notBefore, now))),
+        // Handed to the bridge but never acknowledged (the bridge restarted mid-send): hand out again.
+        and(eq(messages.state, "sending"), lte(messages.sendingAt, new Date(now.getTime() - 3 * 60_000))),
+      ),
     ),
     orderBy: asc(messages.createdAt),
     limit: 20,
   });
   if (batch.length) {
-    await d.update(messages).set({ state: "sending" }).where(inArray(messages.id, batch.map((m) => m.id)));
+    await d.update(messages).set({ state: "sending", sendingAt: now }).where(inArray(messages.id, batch.map((m) => m.id)));
   }
   return Response.json({
     // mediaUrl: an image to send with the text (the bridge downloads it and attaches it).

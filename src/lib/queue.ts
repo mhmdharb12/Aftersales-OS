@@ -98,7 +98,9 @@ export async function createSlotBooking(opts: {
     const at = new Date(opts.slotStart.getTime() - ms);
     if (at.getTime() > Date.now())
       await enqueueMessage({
+        // The 1-hour reminder carries the QR card again, so it's at the top of the chat on arrival.
         tenantId: opts.tenantId, phone: opts.phone, clientId: opts.clientId, templateCode: "M02", notBefore: at,
+        mediaKey: when === "in 1 hour" ? `card:${b.publicToken}` : undefined,
         vars: { when, time: fmtTime(opts.slotStart), token, map },
       });
   }

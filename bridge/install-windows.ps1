@@ -36,7 +36,8 @@ cd /d "$dir"
 echo [%date% %time%] starting bridge>> bridge.log
 "$node" --env-file=.env index.mjs >> bridge.log 2>&1
 echo [%date% %time%] bridge stopped, restarting in 10 s>> bridge.log
-timeout /t 10 /nobreak >nul
+REM timeout does not wait in a hidden window; ping does (about 10 s)
+ping -n 11 127.0.0.1 >nul
 goto loop
 "@ | Set-Content -Encoding ASCII $runner
 # Hidden launcher, so no console window sits on the desktop.

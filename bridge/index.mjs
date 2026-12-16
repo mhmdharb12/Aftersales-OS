@@ -78,9 +78,15 @@ async function drainOutbox(accountID) {
   for (const m of messages) {
     try {
       const chatID = await chatFor(accountID, m.phone);
-      const sent = await beeper.messages.send(chatID, { text: m.body, ...(m.mediaUrl ? { attachment: await uploadImage(m.mediaUrl) } : {}) });
+      // The image (token card) is a bonus: if it can't be fetched or uploaded, the text still goes out.
+      let attachment;
+      if (m.mediaUrl) {
+        try { attachment = await uploadImage(m.mediaUrl); }
+        catch (e) { console.error(`! ${m.phone}: sending without image (${e?.message ?? e})`); }
+      }
+      const sent = await beeper.messages.send(chatID, { text: m.body, ...(attachment ? { attachment } : {}) });
       results.push({ id: m.id, ok: true, externalId: sent.pendingMessageID });
-      console.log(`→ ${m.phone}: ${m.body.slice(0, 60)}`);
+      console.log(`→ ${new Date().toISOString().slice(11, 19)} ${m.phone}: ${m.body.slice(0, 60)}${attachment ? " [card]" : ""}`);
     } catch (e) {
       results.push({ id: m.id, ok: false, error: String(e?.message ?? e) });
       console.error(`✗ ${m.phone}:`, e?.message ?? e);

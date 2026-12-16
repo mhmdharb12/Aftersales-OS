@@ -12,6 +12,9 @@ import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { JobCard } from "@/components/staff/JobCard";
 import { NotificationList } from "@/components/staff/Notifications";
 import { DemoReset } from "./DemoReset";
+import { Delivery } from "./Delivery";
+import { maskPhone } from "@/lib/auth/otp";
+import { maskCodes } from "@/lib/messaging/mask";
 
 export const metadata = { title: "Store dashboard" };
 
@@ -21,7 +24,9 @@ export default async function Page() {
   const d = db();
   const t = s.tenantId;
   const dayStart = atLocal(localDate(), "00:00");
-  const [todayJobs, todayBookings, open, line, overdue, ratings, paid, outMsgs, recent, alerts] = await Promise.all([
+  const [failed, todayJobs, todayBookings, open, line, overdue, ratings, paid, outMsgs, recent, alerts] = await Promise.all([
+    // WhatsApp messages that didn't go out since yesterday (with the bridge's reason).
+    d.query.messages.findMany({ where: and(eq(messages.tenantId, t), eq(messages.state, "failed"), gte(messages.createdAt, new Date(dayStart.getTime() - 86400_000))), orderBy: desc(messages.createdAt), limit: 10 }),
     d.query.jobs.findMany({ where: and(eq(jobs.tenantId, t), gte(jobs.createdAt, dayStart)) }),
     d.query.bookings.findMany({ where: and(eq(bookings.tenantId, t), eq(bookings.serviceDate, localDate())) }),
     boardJobs(t),
@@ -114,6 +119,7 @@ export default async function Page() {
               ))}
             </div>
           </Card>
+          <Delivery items={failed.map((m) => ({ id: m.id, phone: maskPhone(m.phone), code: m.templateCode, error: m.error, at: fmtWhen(m.createdAt), preview: maskCodes(m.body, m.templateCode).split("\n")[0] }))} />
           <NotificationList items={alerts} />
           <DemoReset />
         </div>
