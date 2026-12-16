@@ -41,6 +41,8 @@
     <!-- Tag taps (NTAG stickers) and photos / QR token scanning -->
     <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- One-tap updates: the app opens Android's installer on the new version it downloaded -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

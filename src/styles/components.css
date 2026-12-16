@@ -324,3 +324,10 @@ html, body { overflow-x: clip; }
 
 /* Queue display on a laptop: one click turns sound on (browsers block it until then). */
 .sound-enable { position: fixed; inset-block-end: 16px; inset-inline-end: 16px; z-index: 50; padding: 10px 16px; border-radius: 999px; border: 0; background: #fff; color: #111; font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); cursor: pointer; }
+
+/* Android apps: "New app version" bar, above the phone menu. */
+.app-update { position: fixed; z-index: 60; inset-inline: calc(12px + var(--sa-left)) calc(12px + var(--sa-right)); inset-block-start: calc(10px + var(--sa-top)); margin-inline: auto; max-width: 560px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--ink); color: #fff; box-shadow: 0 12px 32px rgb(20 20 20 / 0.3); }
+.app-update > div { flex: 1; }
+.app-update .btn { flex: none; }
+.app-update .btn:not(.btn-ghost) { background: #fff; color: var(--ink); }
+.app-update .btn-ghost { color: #fff; }
