@@ -3,6 +3,7 @@
 //  inbound: WhatsApp --> Beeper --messages.search--> bridge --POST /api/bridge/inbound--> shared inbox
 // In production this whole process is replaced by the WhatsApp Business Cloud API; the app doesn't change.
 import BeeperDesktop from "@beeper/desktop-api";
+import { cardFromUrl } from "./card.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const { APP_URL, BRIDGE_TOKEN, BEEPER_ACCOUNT_ID } = process.env;
@@ -63,9 +64,16 @@ async function phoneOfChat(chatID) {
 
 /** Downloads an image from the app (e.g. the token card) and uploads it to Beeper as an attachment. */
 async function uploadImage(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`image ${res.status} ${url}`);
-  const content = Buffer.from(await res.arrayBuffer()).toString("base64");
+  // Token cards are drawn here from their text (full design); the site's simple PNG is the fallback.
+  let png = null;
+  try { png = await cardFromUrl(url); }
+  catch (e) { console.error(`! designed card failed, using the simple one (${e?.message ?? e})`); }
+  if (!png) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`image ${res.status} ${url}`);
+    png = Buffer.from(await res.arrayBuffer());
+  }
+  const content = png.toString("base64");
   const up = await beeper.assets.uploadBase64({ content, fileName: "token.png", mimeType: "image/png" });
   if (!up.uploadID) throw new Error(`upload failed: ${up.error ?? "no uploadID"}`);
   return { uploadID: up.uploadID, type: "image", mimeType: "image/png", fileName: "token.png" };
