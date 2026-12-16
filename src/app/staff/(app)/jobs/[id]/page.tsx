@@ -1,8 +1,8 @@
 import { waitingLabel } from "@/lib/sla/labels";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { escalations, jobEvents, messages, parts as partsT, slaTimers, users } from "@/lib/db/schema";
+import { escalations, jobEvents, messages, parts as partsT, quoteLines as quoteLinesT, slaTimers, users } from "@/lib/db/schema";
 import { requireStaff } from "@/lib/auth/session";
 import { loadJob } from "@/lib/jobs/context";
 import { latestClaim, latestQuote, quoteLinesOf } from "@/lib/jobs/workflow";
@@ -37,8 +37,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const lines = quote ? await quoteLinesOf(quote.id) : [];
   const catalogue = device?.productTypeId
     ? (await d.query.parts.findMany({ where: and(eq(partsT.productTypeId, device.productTypeId), eq(partsT.active, true)) }))
-        .map((x) => ({ id: x.id, name: x.name, price: x.price, labourName: x.labourName, labourPrice: x.labourPrice }))
+        .map((x) => ({ id: x.id, name: x.name, price: x.price, labourName: x.labourName, labourPrice: x.labourPrice, uses: 0 }))
     : [];
+  // Long parts lists: the picker shows the most used parts first, so count how often each was quoted.
+  if (catalogue.length > 10) {
+    const used = await d.select({ name: quoteLinesT.description, n: count() }).from(quoteLinesT)
+      .where(and(eq(quoteLinesT.kind, "part"), inArray(quoteLinesT.description, catalogue.map((c) => c.name)))).groupBy(quoteLinesT.description);
+    const by = new Map(used.map((u) => [u.name, u.n]));
+    for (const c of catalogue) c.uses = by.get(c.name) ?? 0;
+  }
   // Technicians see the item and their own work only: no timeline or WhatsApp history.
   const techView = staff.role === "technician";
   const actorIds = [...new Set(events.map((e) => e.actorId).filter(Boolean) as string[])];

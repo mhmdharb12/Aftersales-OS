@@ -6,7 +6,7 @@ import { waitingLabel } from "./labels";
 import { sendJobMessage } from "../jobs/transition";
 
 /** Waiting states owned by the client: the reminder is a WhatsApp message, not an in-app note. */
-const CLIENT_REMINDER: Record<string, string> = { client_quote_approval: "M10", collection: "M19" };
+const CLIENT_REMINDER: Record<string, string> = { client_quote_approval: "M10" };
 
 /**
  * Runs every minute from the Worker cron. Fires the 75% reminder and the 100% escalation
@@ -21,6 +21,8 @@ async function jobNo(jobId: string | null) {
 
 export async function slaTick(now = new Date()) {
   const d = db();
+  // Collection has no deadline any more (reminders are scheduled WhatsApp messages): close timers left from older builds.
+  await d.update(slaTimers).set({ stoppedAt: now }).where(and(isNull(slaTimers.stoppedAt), eq(slaTimers.waitingOn, "collection")));
   const due = await d.query.slaTimers.findMany({
     where: and(isNull(slaTimers.stoppedAt), lte(slaTimers.remindAt, now)),
     limit: 200,

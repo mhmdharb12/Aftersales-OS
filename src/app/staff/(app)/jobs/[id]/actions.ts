@@ -4,6 +4,10 @@ import { requireStaff } from "@/lib/auth/session";
 import { ACTS, type StaffRole } from "@/lib/domain/roles";
 import * as wf from "@/lib/jobs/workflow";
 import { addJobEvent } from "@/lib/jobs/transition";
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { users } from "@/lib/db/schema";
+import { verifyPin } from "@/lib/auth/crypto";
 
 type Res = { ok: true } | { ok: false; error: string };
 
@@ -48,6 +52,17 @@ export const resolveEscalation = async (id: string, note: string) => run(SUP, (s
 export const sendCollectionCode = async (jobId: string) => run(DESK, (s) => wf.sendCollectionCode(s, jobId));
 export const collect = async (jobId: string, code: string) => run(DESK, (s) => wf.collect(s, jobId, code));
 export const releaseWithoutCode = async (jobId: string, reason: string) => run(RELEASE, (s) => wf.collect(s, jobId, null, reason));
+/** Front desk releases without the client's code; the store manager approves by typing their PIN on the desk device. */
+export const releaseWithManagerPin = async (jobId: string, reason: string, pin: string) =>
+  run(DESK, async (s) => {
+    if (!reason.trim()) throw new wf.FlowError("Write why it's released without the code.");
+    const mgrs = await db().query.users.findMany({ where: and(eq(users.tenantId, s.tenantId), eq(users.active, true), inArray(users.role, ["store_manager", "admin"])) });
+    mgrs.sort((x, y) => (x.role === "store_manager" ? 0 : 1) - (y.role === "store_manager" ? 0 : 1));
+    let ok: (typeof mgrs)[number] | null = null;
+    for (const m of mgrs) if (await verifyPin(pin, m.pinHash)) { ok = m; break; }
+    if (!ok) throw new wf.FlowError("That's not the store manager's PIN.");
+    await wf.collect(s, jobId, null, reason, { id: ok.id, name: ok.name });
+  });
 export const counterPayment = async (jobId: string) => run(DESK, (s) => wf.recordPayment(jobId, "counter", { type: "staff", id: s.userId }));
 
 export const addNote = async (jobId: string, note: string) =>

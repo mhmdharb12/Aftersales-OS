@@ -129,7 +129,7 @@ function TechBlock(p: PanelData) {
           <label className="check body-sm"><input type="checkbox" checked={askCover} onChange={(e) => setAskCover(e.target.checked)} />The fault doesn&apos;t look covered: let the line manager decide</label>
         )}
         <Button size="lg" block disabled={pending || !findings.trim()} onClick={() => act(() => A.submitFindings(p.jobId, findings, photos, lines, askCover), () => setDone(deskCovered && !askCover
-          ? { title: "Free repair can start", text: `${p.number} is covered by warranty. Start the repair when you're ready.`, go: { label: "Tap the next tag", href: "/staff/technician" } }
+          ? { title: "Free repair can start", text: `${p.number} is covered by warranty, nothing else to wait for.`, action: { label: "Start repairing", run: () => act(() => A.startRepair(p.jobId), () => setDone(null), "start") }, go: { label: "Tap the next tag", href: "/staff/technician" } }
           : { title: "Sent to the line manager", text: `${p.number} is now "Inspection done" and the client has been told. You'll get an alert when it's cleared for repair.`, go: { label: "Tap the next tag", href: "/staff/technician" } }), "done")}>
           {deskCovered && !askCover ? "Done · start the free repair" : "Send to line manager"}
         </Button>
@@ -356,13 +356,45 @@ function DeskBlock(p: PanelData) {
           <Button variant="ghost" size="sm" disabled={pending} onClick={() => act(() => A.sendCollectionCode(p.jobId), undefined, "success")}>Send a new code</Button>
         </>
       )}
+      <ManagerRelease jobId={p.jobId} onDone={handedOver} />
       <Err e={error} />
-      {canAct(p.role, "release") && <ReleaseForm jobId={p.jobId} />}
     </Card>
   );
 }
 
-/** Line manager / store manager: hand an item back when the client can't show the code. */
+/** Small link at the desk: release without the client's code, approved on the spot with the store manager's PIN. */
+function ManagerRelease({ jobId, onDone }: { jobId: string; onDone: () => void }) {
+  const { act, pending, error } = useAct();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [pin, setPin] = useState("");
+  const close = () => { setOpen(false); setPin(""); };
+  return (
+    <>
+      <button type="button" className="link-quiet body-sm" onClick={() => setOpen(true)}>Release without code</button>
+      {open && (
+        <div className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="rel-title" onClick={close}>
+          <div className="dialog" style={{ alignItems: "stretch", textAlign: "start" }} onClick={(e) => e.stopPropagation()}>
+            <div id="rel-title" className="h3">Release without code</div>
+            <p className="body-sm muted">The store manager approves this with their PIN.</p>
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, e.g. client lost their phone, ID checked" autoFocus />
+            <Field label="Store manager PIN">
+              <input className="pin pin-wide" type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+            </Field>
+            {!reason.trim() ? <Need>Write why it&apos;s released without the code.</Need> : pin.length < 4 && <Need>The store manager types their PIN.</Need>}
+            <Err e={error} />
+            <div className="grid w-full gap-2">
+              <Button size="lg" block variant="success" disabled={pending || !reason.trim() || pin.length < 4} onClick={() => act(() => A.releaseWithManagerPin(jobId, reason, pin), () => { close(); onDone(); }, "done")}>Approve and release</Button>
+              <Button size="lg" block variant="secondary" onClick={close}>Cancel</Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Store manager: hand an item back when the client can't show the code. */
 function ReleaseForm({ jobId }: { jobId: string }) {
   const { act, pending, error } = useAct();
   const [override, setOverride] = useState("");
