@@ -8,7 +8,7 @@ type Detector = { detect(src: CanvasImageSource): Promise<{ rawValue: string }[]
  * Camera QR scanner for the advisor tablet (scene 3). Uses the built-in BarcodeDetector where the
  * browser has one, otherwise decodes frames with jsQR. Calls onResult once per distinct code.
  */
-export function QrScanner({ onResult, active = true }: { onResult: (text: string) => void; active?: boolean }) {
+export function QrScanner({ onResult, active = true, facing = "environment" }: { onResult: (text: string) => void; active?: boolean; facing?: "environment" | "user" }) {
   const video = useRef<HTMLVideoElement>(null);
   const [err, setErr] = useState<string | null>(() =>
     typeof navigator !== "undefined" && !navigator.mediaDevices ? "Camera not available on this device. Type the token below." : null,
@@ -52,7 +52,7 @@ export function QrScanner({ onResult, active = true }: { onResult: (text: string
       raf = window.setTimeout(tick, 200) as unknown as number;
     };
     navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
+      ?.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: false })
       .then((s) => {
         stream = s;
         if (video.current) {
@@ -67,11 +67,12 @@ export function QrScanner({ onResult, active = true }: { onResult: (text: string
       clearTimeout(raf);
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [active, onResult]);
+  }, [active, onResult, facing]);
 
   return (
     <div className="viewfinder" style={{ aspectRatio: "4 / 3" }}>
-      <video ref={video} playsInline muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+      {/* The front camera shows a mirror image, like a mirror, so people can aim their phone. */}
+      <video ref={video} playsInline muted style={{ width: "100%", height: "100%", objectFit: "cover", transform: facing === "user" ? "scaleX(-1)" : undefined }} />
       {err && <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white">{err}</p>}
     </div>
   );

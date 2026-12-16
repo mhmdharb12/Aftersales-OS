@@ -1,17 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
 import { fileUrl } from "./fileUrl";
+import { compressPhoto } from "@/lib/image/compress";
 
-/** Downscales a camera photo to a ~1000px JPEG (fast on demo Wi-Fi). */
-async function downscale(file: File, max = 1000): Promise<Blob> {
-  const img = await createImageBitmap(file);
-  const s = Math.min(1, max / Math.max(img.width, img.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(img.width * s);
-  c.height = Math.round(img.height * s);
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((r) => c.toBlob((b) => r(b!), "image/jpeg", 0.8));
-}
 const toDataUrl = (b: Blob) => new Promise<string>((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result)); fr.readAsDataURL(b); });
 
 /** Take or pick photos; uploads to R2 and returns keys (falls back to inline images if storage is off). */
@@ -20,12 +11,16 @@ export function PhotoInput({ value, onChange, kind = "photo", jobId, label = "Ad
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState(false);
   const add = async (list: FileList | null) => {
     if (!list?.length) return;
     setBusy(true);
+    setBad(false);
     const keys = [...value];
     for (const f of Array.from(list).slice(0, max - value.length)) {
-      const blob = await downscale(f).catch(() => f);
+      // About 100 KB per photo instead of the camera's several MB.
+      const blob = await compressPhoto(f).catch(() => null);
+      if (!blob) { setBad(true); continue; }
       const form = new FormData();
       form.set("file", new File([blob], "photo.jpg", { type: "image/jpeg" }));
       form.set("kind", kind);
@@ -50,6 +45,7 @@ export function PhotoInput({ value, onChange, kind = "photo", jobId, label = "Ad
           {busy ? "Uploading…" : `+ ${label}`}
         </button>
       )}
+      {bad && <span className="body-sm" style={{ color: "var(--danger)" }}>A photo couldn&apos;t be read. Try taking it again.</span>}
       <input ref={ref} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
     </div>
   );

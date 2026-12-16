@@ -350,3 +350,8 @@ html, body { overflow-x: clip; }
 /* Quiet text link for rare actions (release without code) */
 .link-quiet { align-self: center; background: none; border: 0; padding: 6px 8px; color: var(--ink-3, #6b6b6b); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font: inherit; }
 .link-quiet:hover { color: var(--ink); }
+/* Kiosk: appointment check-in by scanning the WhatsApp token QR */
+.appt-cta { display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 20px; margin-bottom: 16px; border: 2px solid var(--ink); border-radius: var(--radius-xl); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; text-align: start; }
+.appt-cta-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 22px; }
+.dialog.appt-dialog { max-width: 520px; width: calc(100vw - 32px); gap: 14px; }
+.appt-token { font: 700 72px/1 var(--font-body); letter-spacing: 0.04em; color: #001d55; }
