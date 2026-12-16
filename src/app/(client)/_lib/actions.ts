@@ -125,3 +125,41 @@ export async function requestHomeVisit(input: {
   });
   return { ok: true };
 }
+
+export type KioskCheckIn =
+  | { ok: true; token: string; name: string; already: boolean }
+  | { ok: false; error: string; token?: string };
+
+/** Check-in opens this many minutes before the slot; late is fine all day. */
+const EARLY_MIN = 10;
+
+/**
+ * Kiosk "I have an appointment": the client shows the QR code from their WhatsApp card (it holds
+ * the /q/<publicToken> link) to the tablet's camera, and today's booking joins the queue. Same
+ * effect as replying HERE: the booking is marked arrived and the token card is sent again.
+ */
+export async function kioskCheckIn(scanned: string): Promise<KioskCheckIn> {
+  const pub = /\/q\/([A-Za-z0-9_-]{8,})/.exec(scanned)?.[1] ?? (/^[A-Za-z0-9_-]{12,}$/.test(scanned.trim()) ? scanned.trim() : null);
+  if (!pub) return { ok: false, error: "That isn't a Jashanmal token code. Show the QR code from your WhatsApp message." };
+  const tenantId = currentTenantId();
+  const d = db();
+  const b = await d.query.bookings.findFirst({ where: and(eq(bookings.tenantId, tenantId), eq(bookings.publicToken, pub)) });
+  if (!b || b.kind === "home_visit") return { ok: false, error: "We couldn't find this booking. Please ask at the service desk." };
+  const token = b.token ?? "";
+  if (["arrived", "called", "serving"].includes(b.state)) {
+    const c0 = b.clientId ? await d.query.clients.findFirst({ where: (x, { eq }) => eq(x.id, b.clientId!) }) : null;
+    return { ok: true, token, name: (c0?.name ?? "").split(" ")[0], already: true };
+  }
+  if (b.state !== "booked") return { ok: false, token, error: "This token was already used. Please ask at the service desk." };
+  if (b.serviceDate !== localDate()) {
+    return { ok: false, token, error: b.serviceDate < localDate() ? "This appointment was on an earlier day. Please ask at the service desk." : `Your appointment is on ${b.serviceDate}. See you then!` };
+  }
+  if (b.slotStart && Date.now() < b.slotStart.getTime() - EARLY_MIN * 60_000) {
+    const opens = new Date(b.slotStart.getTime() - EARLY_MIN * 60_000);
+    return { ok: false, token, error: `Your appointment is at ${fmtTime(b.slotStart)}. Check in from ${fmtTime(opens)}, or take a walk-in token if you'd rather not wait.` };
+  }
+  const c = b.clientId ? await d.query.clients.findFirst({ where: (x, { eq }) => eq(x.id, b.clientId!) }) : null;
+  if (!c) return { ok: false, token, error: "We couldn't find this booking. Please ask at the service desk." };
+  await arriveOrWalkIn({ tenantId, clientId: c.id, phone: c.phone, name: c.name ?? "" });
+  return { ok: true, token, name: (c.name ?? "").split(" ")[0], already: false };
+}
