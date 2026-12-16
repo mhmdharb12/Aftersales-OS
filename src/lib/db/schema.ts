@@ -452,6 +452,8 @@ export const messages = sqliteTable(
     error: text("error"),
     /** Send no earlier than this (reminders, delayed feedback). */
     notBefore: integer("not_before", { mode: "timestamp_ms" }),
+    /** When the bridge took it; a message stuck in "sending" is handed out again after a few minutes. */
+    sendingAt: integer("sending_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
   (t) => [index("messages_outbox").on(t.direction, t.state, t.notBefore), index("messages_phone").on(t.tenantId, t.phone)],

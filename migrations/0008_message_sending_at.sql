@@ -1,0 +1,1 @@
+ALTER TABLE `messages` ADD `sending_at` integer;
