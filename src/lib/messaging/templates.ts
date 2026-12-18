@@ -15,7 +15,7 @@ const LINE = "━━━━━━━━━━━━";
 
 export const TEMPLATES: TemplateSeed[] = [
   { code: "M01", trigger: "Slot booked (sent with the token card image)", wabaButton: "Manage booking",
-    body: `Hi {name}, your visit is booked ✅\n\n**Date:** {date}\n**Time:** {time}\n**Place:** {tenant} Service Center, {branch}\n**Token:** {token}\n\n📅 **Add to your calendar:**\n{calendar}\n\nWhen you arrive, just reply **HERE** to this chat and we'll put you in the queue.` },
+    body: `Hi {name}, your visit is booked ✅\n\n**Date:** {date}\n**Time:** {time}\n**Place:** {tenant} Service Center, {branch}\n**Token:** {token}\n\n📅 **Add to your calendar:**\n{calendar}\n\n📍 **Location:**\n{map}\n\nWhen you arrive, just reply **HERE** to this chat and we'll put you in the queue.` },
   { code: "M02H", trigger: "5 min before the slot, and again at the slot if not arrived (reply HERE checks in)",
     body: `👋 **Your visit is {when}**\n\n**Token:** {token}\n\nAt the service center? Reply **HERE** and we'll put you in the queue.` },
   { code: "M02", trigger: "1 day and 1 hour before slot", wabaButton: "Directions",
