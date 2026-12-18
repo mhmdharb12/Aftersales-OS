@@ -98,7 +98,9 @@ async function main() {
 
   const branchId = sid("branch", "alq");
   rows.push(`INSERT OR REPLACE INTO branches (id, tenant_id, code, name, address, map_url, phone, hours, slot_rules, timezone, created_at) VALUES (${[
-    branchId, TENANT, "ALQ", "Al Qusais", "Jashanmal Service Center, Al Qusais, Dubai (address to confirm)", null, null,
+    branchId, TENANT, "ALQ", "Al Qusais", "Jashanmal Service Center, Al Qusais, Dubai (address to confirm)",
+    // Google Maps search until Jashanmal shares the exact pin.
+    "https://maps.google.com/?q=Jashanmal+Service+Center+Al+Qusais+Dubai", null,
     // Opening hours are placeholders until Jashanmal confirms them.
     Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, ["09:00", "18:00"]])),
     { slotMinutes: 20, perSlot: 2, checkInWindowMinutes: 15 }, "Asia/Dubai", Date.now(),
